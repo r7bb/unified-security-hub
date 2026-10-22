@@ -13,7 +13,7 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 ## Track A, Rohit
 
 * [x] **A0 Scaffold.** Repo layout, core library, API, dispatcher, processor, Terraform, scripts, CI. *Check: 40 unit and threat tests pass.*
-* [ ] **A1 Local verification.** `pip install -r requirements-dev.txt`, `make test`, `ruff check`, `terraform fmt` and `terraform validate`. Fix anything they flag (Terraform was written without a local terraform binary, so expect small fmt fixes). *Check: CI is green on GitHub.*
+* [x] **A1 Local verification.** `pip install -r requirements-dev.txt`, `make test`, `ruff check`, `terraform fmt` and `terraform validate`. Fix anything they flag (Terraform was written without a local terraform binary, so expect small fmt fixes). *Check: CI is green on GitHub.*
 * [ ] **A2 First deploy, pipeline only** (`enable_api = false`). *Check: bucket, three tables, queue plus DLQ, SNS, ECR repos, ECS cluster, both Lambdas exist in Learner Lab.*
 * [ ] **A3 Processor smoke test.** Write `scripts/smoke_processor.py`: create a job item, upload a canned `sast.raw.json` envelope (reuse the Semgrep sample from `tests/test_normalize.py`), then assert findings rows, the SARIF file and job `COMPLETED`. Run it twice: second run must show zero NEW. *Check: script passes against real AWS.*
 * [ ] **A4 Fake worker end to end.** A tiny image `workers/fake/` that writes a canned envelope to `REPORT_KEY`. Push as `ush/sast:latest`, enqueue a job, watch dispatcher to Fargate to processor. *Check: job goes QUEUED, RUNNING, COMPLETED in under 60 s from submit to running container.*
@@ -36,10 +36,23 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
-* [ ] **S3 Final report and slides.**
+* [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend.
 
 ## Session log
+
+### 2026-10-22, Rohit (with Claude), A1 closed, A2 prep
+**Done**
+* Created the private repo `r7bb/unified-security-hub`, pushed `main`, invited Allen (`all3n2601`) with write access. Allen still has to accept the email invite.
+* CI run 39822020068 on `main` is green (test and terraform jobs). A1 ticked.
+* `scripts/push_images.sh` used `declare -A`, which fails on the bash 3.2 that ships with macOS (`sast: unbound variable`). Rewrote the lookup as a `case`, and unknown image names now fail before the ECR login. Checked under `/bin/bash` 3.2 with stub `aws` and `docker`: default builds all three, named images build only those, a bad name exits 1.
+* Reviewed Terraform for A2: dispatcher sets `assignPublicIp` so Fargate can pull from ECR without a NAT, no IAM resources, `enable_api` defaults to false. Nothing blocking found.
+* Added D12 (course `sast/` and `pentest/` scanners replace the Semgrep, Gitleaks and ZAP placeholders) and D13 (private Juice Shop versus the public only target check), both open.
+
+**Not yet verified:** A2 needs Learner Lab credentials, none are configured on this laptop yet.
+
+**Next for Rohit:** start the Learner Lab, paste credentials into `~/.aws/credentials`, then A2 (`make plan`, `make apply` with `enable_api = false`).
+**Handoff for Allen:** see D12 before starting B1. The course provided `sast/` and `pentest/` code is the real scanner, so B1 starts by getting that code and adding its parser. D13 affects how Juice Shop is hosted in B2.
 
 ### 2026-10-22, Rohit (with Claude), A1
 **Done**

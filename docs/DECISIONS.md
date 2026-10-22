@@ -23,3 +23,7 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 **D10 Secrets.** Webhook secret, GitHub token and API key live in SSM Parameter Store, written by `scripts/create_secrets.sh`, never in Terraform state or the repo.
 
 **D11 Gitleaks output.** The parser drops the secret and match text. Only rule, file and line are stored.
+
+**D12 Course scanners.** The course brief and our proposal (slides 2 and 3) say the workers run the course provided `sast/` and `pentest/` scanners. Semgrep, Gitleaks and ZAP are context only. The pipeline does not care which tool runs, as long as the worker writes a C3 envelope whose `tool` has a parser in `normalize.PARSERS`. **Open:** get the course `sast/` and `pentest/` code, learn its output format, and add a parser and test for each (B1, B2). The supported tool list in CONTRACTS C3 changes when that lands.
+
+**D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2.

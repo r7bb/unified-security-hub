@@ -76,6 +76,6 @@ Concise, warm, professional, human sounding. No hyphens or em dashes in prose (w
 ## Current state (keep this short; the log in PROGRESS.md is the detail)
 
 * Scaffold done on 2026-10-22. Core library has 40 passing tests.
-* Nothing deployed yet. Terraform has never been run through `terraform validate`; expect small fixes in A1.
-* Rohit's next task: **A1 local verification**, then **A2 first deploy**.
-* Allen's next task: **B1 SAST worker**, built and tested locally with Docker against the contracts.
+* A1 done: repo `r7bb/unified-security-hub` is live and CI is green. Nothing deployed yet.
+* Rohit's next task: **A2 first deploy** (needs Learner Lab credentials).
+* Allen's next task: **B1 SAST worker** with the course `sast/` scanner (see D12), built and tested locally with Docker against the contracts.

@@ -25,7 +25,7 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Track B, Allen
 
-* [ ] **B1 SAST worker.** Confirm which scanners the course expects (Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
+* [ ] **B1 SAST worker.** Use the course provided `sast/` scanner (see D12; Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** ZAP scan, time boxed, recheck the target with `validate_target_url` first. Host OWASP Juice Shop (EC2 or a Fargate service) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
 * [ ] **B4 Dashboard.** Static page served by the API (mount it in `services/api/app/main.py`). Views: submit scan with zip upload, job detail with report links, findings with suppress, trends (open highs, mean time to remediate). Uses only the REST API in CONTRACTS C6. *Check: whole demo flow in a browser, no curl.*

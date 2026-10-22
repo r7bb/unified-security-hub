@@ -1,0 +1,102 @@
+# Contracts between tracks
+
+These are the only places Track A and Track B touch. Change one only after both teammates agree, then note it in the PROGRESS session log. Code that implements each contract is linked.
+
+## C1 Worker task
+
+Launched by the dispatcher with ECS RunTask. One task per scan type per job.
+
+| Env var | SAST | Pentest |
+|---|---|---|
+| `JOB_ID` | yes | yes |
+| `SCAN_TYPE` | `sast` | `pentest` |
+| `BUCKET` | yes | yes |
+| `REPORT_KEY` | `reports/{job_id}/sast.raw.json` | `reports/{job_id}/pentest.raw.json` |
+| `SOURCE_KEY` | `uploads/{job_id}/source.zip` | not set |
+| `TARGET_URL` | not set | verified base URL |
+
+Rules for every worker:
+* Runs as a non root user with a read only root filesystem. The only writable path is `/scratch` (create it in the Dockerfile owned by the image user).
+* Never executes or installs submitted code. Extract with `ush_core.safe_zip.safe_extract_or_clean`.
+* Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor.
+* Exits 0 after writing the envelope, even when the envelope carries an error.
+* SAST has no internet at scan time (D4). Bake rules and binaries into the image.
+* Pentest calls `validate_target_url(TARGET_URL)` again before scanning.
+
+## C2 SQS scan message
+
+Sent by the API (`services/api/app/store.py: enqueue`), read by the dispatcher.
+
+```json
+{"job_id": "uuid", "scan_types": ["sast", "pentest"],
+ "source_key": "uploads/uuid/source.zip", "target_url": "http://1.2.3.4:3000",
+ "deferrals": 0}
+```
+
+`source_key` only when SAST is requested, `target_url` only for Pentest, `deferrals` is added by the dispatcher.
+
+## C3 Raw report envelope
+
+Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse_envelope`.
+
+```json
+{
+  "schema": "ush.raw/v1",
+  "job_id": "uuid",
+  "scan_type": "sast",
+  "started_at": "2026-10-22T18:00:00+00:00",
+  "finished_at": "2026-10-22T18:02:10+00:00",
+  "reports": [
+    {"tool": "semgrep", "tool_version": "1.x", "output": {"results": []}},
+    {"tool": "gitleaks", "tool_version": "8.x", "output": []}
+  ],
+  "error": "only present on failure"
+}
+```
+
+`tool` must have a parser registered in `normalize.PARSERS`. Supported now: `semgrep` (native `--json`), `gitleaks` (JSON report), `zap` (traditional JSON report).
+
+## C4 DynamoDB tables
+
+**ush_jobs** (key `job_id`, index `by_project_branch` on `project_branch` + `created_at`)
+
+| Field | Meaning |
+|---|---|
+| `project`, `branch`, `project_branch` | `project_branch` is `"{project}#{branch}"`. For GitHub jobs `project` is `owner/repo`. |
+| `base_branch` | PR base branch, used as the lifecycle baseline fallback |
+| `source` | `github` or `dashboard` |
+| `requester`, `commit_sha`, `repo`, `pr_number` | audit trail and PR status target |
+| `status` | `AWAITING_UPLOAD`, `FETCHING_SOURCE`, `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
+| `scan_status` | map, per scan type: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
+| `results` | map, per scan type: `counts`, `gate_passed`, `blocking`, `sarif_key` |
+| `task_arns`, `errors` | maps per scan type |
+| `created_at`, `updated_at` | ISO 8601 UTC |
+
+**ush_findings** (key `project_branch` + `fingerprint`): current state per finding. Fields: `scan_type`, `status`, `severity`, `finding` (full Finding dict), `first_seen`, `last_seen`, `fixed_at`, `last_job_id`, and when suppressed `suppressed_reason`, `suppressed_by`, `suppressed_at`.
+
+**ush_targets** (key `target_id`): `base_url`, `owner`, `token`, `verified`, `created_at`, `verified_at`.
+
+## C5 S3 layout (one private bucket, SSE, versioned)
+
+```
+uploads/{job_id}/source.zip           deleted after 7 days
+reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
+reports/{job_id}/{type}.sarif.json    written by the processor
+```
+
+## C6 REST API for the dashboard
+
+All `/api` routes need header `X-API-Key` when the API key parameter is set.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | ALB health check |
+| `POST /api/scans` | body `project, branch, scan_types, target_id?, requester`. Returns `job_id` and, for SAST, a presigned POST (`upload.url`, `upload.fields`) valid 15 min |
+| `POST /api/scans/{id}/start` | after the browser upload; validates the zip and queues the job |
+| `GET /api/scans/{id}` | job item plus `report_links` (expire in 15 min) |
+| `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
+| `GET /api/findings?project=&branch=&status=` | findings for a branch |
+| `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` |
+| `POST /api/targets` | body `base_url, owner`. Returns `target_id`, `token` and where to serve it |
+| `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
+| `POST /webhooks/github` | GitHub only, HMAC signed |

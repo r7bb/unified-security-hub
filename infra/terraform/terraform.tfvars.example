@@ -1,0 +1,3 @@
+alert_email          = "you@northeastern.edu"
+max_concurrent_scans = 4
+enable_api           = false

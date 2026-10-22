@@ -1,0 +1,25 @@
+# Decisions
+
+Short record of choices and open questions. Add new ones at the bottom with the next number.
+
+**D1 Learner Lab constraints.** Region us-east-1. We cannot create IAM roles, so every service uses `LabRole` and EC2 uses `LabInstanceProfile`. Sessions expire, so run `make destroy` when done and redeploy with Terraform.
+
+**D2 What fails a PR.** HIGH or CRITICAL findings whose status is NEW or REGRESSED. A fixed issue coming back counts as newly introduced by that PR. OPEN and SUPPRESSED never fail the gate.
+
+**D3 Lifecycle baseline.** Compare against the latest state of the same project and branch. If the branch has no history (first scan of a new PR branch), use the PR base branch, so old debt on main does not fail a fresh PR.
+
+**D4 SAST egress.** Goal: no internet for SAST tasks. Phase 1 (now): default VPC public subnets, security group allows only outbound 443 (needed for ECR, S3, Logs without NAT). Phase 2 (A9): private subnets with an S3 gateway endpoint (free) and ECR api, ECR dkr and CloudWatch Logs interface endpoints (small hourly cost, so create them only for demo sessions). GitHub code is fetched by the API on EC2, never by workers. **Open:** confirm interface endpoints are allowed in Learner Lab.
+
+**D5 HTTP on the ALB.** Learner Lab gives us no domain, so no ACM certificate. HTTP for development; mention in the report that production uses an HTTPS listener with ACM. **Open:** try a self signed cert imported into ACM for the demo.
+
+**D6 Auth.** MVP uses one shared API key stored in SSM and sent as `X-API-Key`. Cognito is out of scope unless time allows.
+
+**D7 Worker crashes.** Workers always write an error envelope on handled failures. Crashes, OOM kills and timeouts write nothing, so the job would hang in RUNNING. **Open:** EventBridge rule on ECS Task State Change (STOPPED, exit code not 0) to a small Lambda or the processor that marks the scan FAILED (task A7).
+
+**D8 Concurrency cap.** The dispatcher defers a job by resending it with a delay and a counter instead of failing the SQS message, so the 3 receive attempts before the DLQ are reserved for real errors.
+
+**D9 SAST fingerprint ignores line numbers.** Rule plus file plus normalized snippet hash. Moving code does not create a new finding; editing the flagged line does.
+
+**D10 Secrets.** Webhook secret, GitHub token and API key live in SSM Parameter Store, written by `scripts/create_secrets.sh`, never in Terraform state or the repo.
+
+**D11 Gitleaks output.** The parser drops the secret and match text. Only rule, file and line are stored.

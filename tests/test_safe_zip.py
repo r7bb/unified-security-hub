@@ -1,6 +1,5 @@
 """Threat tests: zip slip, zip bomb, symlinks (docs/THREAT_MODEL.md T2, T5)."""
 
-import io
 import os
 import stat
 import tempfile

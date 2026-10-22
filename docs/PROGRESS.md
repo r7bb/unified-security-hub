@@ -41,6 +41,21 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-22, Rohit (with Claude), A1
+**Done**
+* Local setup with Python 3.12.14 in `.venv` (made with `uv venv --python 3.12`, since the system `python3` is 3.11).
+* `make test`: 40 passed. Coverage of `core/ush_core` is 91 percent.
+* `ruff check core services workers tests`: one unused import in `tests/test_safe_zip.py`, fixed. Now clean.
+* `./scripts/build_lambdas.sh`, `terraform fmt -check`, `terraform init -backend=false` and `terraform validate` (Terraform 1.16.4): all pass with no changes needed.
+* The API app imports with `services/api/requirements.txt` installed, and its routes match CONTRACTS C6.
+* Pyright reports no real bugs. The only errors are missing boto3 stubs, `**dict` in a test fixture, and the `getaddrinfo` sockaddr typing in `targets.py`.
+* Added `.coverage` to `.gitignore`.
+
+**Not yet verified:** CI on GitHub. The repo has not been pushed yet, so the A1 box stays open until the Actions run is green.
+
+**Next for Rohit:** push the repo and add Allen (START_HERE Part 3, steps 4 and 5), confirm CI is green and tick A1, then A2 first deploy (needs Learner Lab credentials).
+**Next for Allen:** unchanged, B1 locally with Docker once the repo is shared.
+
 ### 2026-10-22, Rohit (with Claude)
 **Done**
 * Created the repo structure and all docs.

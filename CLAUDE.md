@@ -19,9 +19,10 @@ Both teammates use Claude Code. At the start of a session, if it is not clear wh
 
 ## Start of every session
 
-1. Read `docs/PROGRESS.md` (task list and the newest log entry) and `git log --oneline -15`.
-2. Run `make test`. If it fails, fixing it comes first.
-3. State the task you are picking up and its acceptance check, then start.
+1. `git checkout main && git pull`, then create a branch for the task: `rohit/a2`, `allen/b1`, and so on.
+2. Read `docs/PROGRESS.md` (task list and the newest log entry) and `git log --oneline -15`.
+3. Run `make test`. If it fails, fixing it comes first.
+4. State the task you are picking up and its acceptance check, then start.
 
 ## End of every session
 
@@ -29,7 +30,8 @@ Both teammates use Claude Code. At the start of a session, if it is not clear wh
 2. Add a new entry at the top of the session log in `docs/PROGRESS.md`: date, who, what was done, what is not yet verified, next steps for each person. Tick boxes only when the acceptance check actually passed.
 3. If you changed an interface, update `docs/CONTRACTS.md` and flag it in the log for the other teammate.
 4. New design choices go in `docs/DECISIONS.md` with the next D number.
-5. Commit with a short imperative message that starts with the task id, for example `A3: add processor smoke test`.
+5. Commit on the task branch with a short imperative message that starts with the task id, for example `A3: add processor smoke test`.
+6. Push the branch and open a PR into `main`. Merge only after CI is green and the PR has been reviewed. Never commit or push directly to `main`.
 
 ## Commands
 

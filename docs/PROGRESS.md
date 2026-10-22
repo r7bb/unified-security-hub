@@ -41,6 +41,17 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-22, Rohit (with Claude), onboarding Allen
+**Done**
+* Agreed workflow: every change goes on a task branch and into `main` only through a reviewed PR with green CI. Written into CLAUDE.md (start and end of session steps) and START_HERE Part 5, so both Claude Code sessions follow it.
+* START_HERE Part 4 now tells Allen to accept the repo invite first and to read D12 before B1. Decision count in Part 1 updated to D13.
+* Allen's write invite (`all3n2601`) is still pending; he only needs to accept it.
+
+**Not yet verified:** A2, still waiting on Learner Lab credentials.
+
+**Next for Rohit:** Learner Lab credentials, then A2 on a `rohit/a2` branch.
+**Next for Allen:** accept the invite, follow START_HERE Part 4, then B1 on an `allen/b1` branch.
+
 ### 2026-10-22, Rohit (with Claude), A1 closed, A2 prep
 **Done**
 * Created the private repo `r7bb/unified-security-hub`, pushed `main`, invited Allen (`all3n2601`) with write access. Allen still has to accept the email invite.

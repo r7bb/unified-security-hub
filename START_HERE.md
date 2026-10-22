@@ -112,7 +112,7 @@ make test
 claude
 ```
 First prompt:
-> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md and docs/CONTRACTS.md, then start task B1.
+> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 
 B1 is local Docker work, so Allen does not need AWS until B3. Read D12 in `docs/DECISIONS.md` first: B1 starts by getting the course provided `sast/` scanner and adding its parser.
 

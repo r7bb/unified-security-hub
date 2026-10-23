@@ -1,0 +1,29 @@
+---
+description: Repository rules for Unified Security Hub
+alwaysApply: true
+---
+
+# Unified Security Hub
+
+Follow [AGENTS.md](AGENTS.md). Read [docs/PROGRESS.md](docs/PROGRESS.md) before
+starting a task and log the session there when the task ends.
+
+- Analyze submitted code. Never execute, import, build, or install it.
+- Pentest only registered targets that pass `validate_target_url` and have a
+  verified ownership token.
+- Keep deploy paths stable: `infra/terraform/`, `services/`, `workers/`,
+  `core/ush_core/`, `scripts/build_lambdas.sh`. A rename updates the Makefile,
+  CI, Dockerfiles, and `.gitignore` in the same change.
+- Learner Lab, `us-east-1`, existing `LabRole` only. No new IAM roles or
+  policies. Leave `enable_api` false until that task needs the load balancer.
+- Secrets stay in SSM. Never commit `.env`, `terraform.tfvars`, or state.
+- Run `make test` after a behavior change. Tick a progress box only when its
+  acceptance check passed.
+
+```python
+# BAD: scanning an arbitrary URL from a test
+run_pentest("https://example.com")
+
+# GOOD: a registered target that already passed validate_target_url
+run_pentest(verified_owned_target)
+```

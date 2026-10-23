@@ -7,7 +7,9 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | Path | What it is | Who |
 |---|---|---|
 | `START_HERE.md` | This guide | You, once |
-| `CLAUDE.md` | Instructions Claude Code reads automatically every session: project summary, who owns what, rules, commands, how to log progress | Claude Code |
+| `AGENTS.md` | Rules for every coding agent: ownership, security, AWS paths, checks, pull requests | Agents, every session |
+| `CLAUDE.md` | Points Claude Code at `AGENTS.md` | Claude Code |
+| `CONTRIBUTING.md` | Branches, local checks, and review | Both |
 | `README.md` | Project overview, architecture, repo map, quick start | Anyone |
 | `docs/PROGRESS.md` | **The tracker.** Task list for you (A0 to A9) and Allen (B1 to B6) with acceptance checks, plus a session log of what was done and what is next | Both, every session |
 | `docs/CONTRACTS.md` | The interfaces between your track and Allen's (worker inputs, report format, tables, API). Change only together | Both |
@@ -92,7 +94,7 @@ Allen gets an email invite and must accept it.
 claude
 ```
 First prompt:
-> I'm Rohit. Read CLAUDE.md and docs/PROGRESS.md, then start task A1.
+> I'm Rohit. Read AGENTS.md and docs/PROGRESS.md, then start task A1.
 
 Claude Code will run the tests, fix lint and Terraform issues, and update the session log at the end. Commit and push when it finishes.
 
@@ -110,7 +112,7 @@ make test
 claude
 ```
 First prompt:
-> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md and docs/CONTRACTS.md, then start task B1.
+> I'm Allen. Read AGENTS.md, docs/PROGRESS.md and docs/CONTRACTS.md, then start task B1.
 
 B1 is local Docker work, so Allen does not need AWS until B3.
 

@@ -1,0 +1,23 @@
+---
+description: Learner Lab Terraform constraints
+globs: "infra/terraform/**/*.tf"
+alwaysApply: false
+---
+
+# Terraform
+
+- One file per concern. Name resources with `local.name` (`ush`).
+- Use `data.aws_iam_role.lab` and `LabInstanceProfile`. Do not add
+  `aws_iam_role` or `aws_iam_policy`.
+- Region `us-east-1`. Keep `enable_api` false unless the task is the API deploy.
+- Flag a NAT gateway, interface endpoint, or larger instance before adding it.
+- Run `terraform fmt` before committing. CI runs fmt, init `-backend=false`,
+  and validate from `infra/terraform` after `./scripts/build_lambdas.sh`.
+
+```hcl
+# BAD
+resource "aws_iam_role" "lambda" { name = "ush-lambda" }
+
+# GOOD
+lab_role_arn = data.aws_iam_role.lab.arn
+```

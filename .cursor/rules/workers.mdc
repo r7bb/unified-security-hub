@@ -1,0 +1,23 @@
+---
+description: Fargate scanner image rules
+globs: "workers/**"
+alwaysApply: false
+---
+
+# Scanner workers
+
+- Build from the repo root. The Dockerfiles copy `core/ush_core`.
+- Run as non-root, read-only root filesystem, writes only under `/scratch`.
+- SAST has no internet egress at scan time. Pin scanner versions and bake rule
+  packs into the image (`workers/sast/rules/`).
+- Write the raw report envelope from `docs/CONTRACTS.md`. On a handled failure,
+  write an error envelope. Do not execute, import, or install the uploaded code.
+- Pentest uses a registered, ownership-verified target only.
+
+```dockerfile
+# BAD: build context inside workers/sast, so core/ is missing
+docker build -t ush-sast workers/sast
+
+# GOOD
+docker build -f workers/sast/Dockerfile -t ush-sast .
+```

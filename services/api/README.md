@@ -1,0 +1,16 @@
+# API
+
+FastAPI app for the EC2 instance behind the ALB. It accepts scan requests,
+presigned uploads, registered targets, and the GitHub webhook.
+
+AWS access goes through `app/store.py`. Secrets come from SSM at runtime
+(`app/config.py`). The webhook check uses `ush_core.webhook`.
+
+Terraform creates this instance only when `enable_api` is true. Leave that
+false while the queue and workers are still coming up.
+
+`scripts/push_images.sh` builds it from the repo root:
+
+```bash
+docker build -f services/api/Dockerfile -t ush-api .
+```

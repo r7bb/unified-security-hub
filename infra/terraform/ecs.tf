@@ -1,5 +1,5 @@
 resource "aws_ecr_repository" "repo" {
-  for_each             = toset(["sast", "pentest", "api"])
+  for_each             = toset(["sast", "pentest", "api", "web"])
   name                 = "${local.name}/${each.key}"
   force_delete         = true
   image_tag_mutability = "MUTABLE"
@@ -13,7 +13,7 @@ resource "aws_ecs_cluster" "scans" {
 }
 
 resource "aws_cloudwatch_log_group" "workers" {
-  for_each          = toset(["sast", "pentest", "api"])
+  for_each          = toset(["sast", "pentest", "api", "web"])
   name              = "/${local.name}/${each.key}"
   retention_in_days = 14
 }

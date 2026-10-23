@@ -17,8 +17,10 @@ starting a task and log the session there when the task ends.
 - Learner Lab, `us-east-1`, existing `LabRole` only. No new IAM roles or
   policies. Leave `enable_api` false until that task needs the load balancer.
 - Secrets stay in SSM. Never commit `.env`, `terraform.tfvars`, or state.
-- Run `make test` after a behavior change. Tick a progress box only when its
-  acceptance check passed.
+- Run `make test` after a behavior change. For `dashboard/`, also run
+  `npm run typecheck`, `npm run lint`, and `npm run build`.
+- Read the Console section of `AGENTS.md` before touching the dashboard, the
+  API routers, or `infra/terraform/api.tf`.
 
 ```python
 # BAD: scanning an arbitrary URL from a test

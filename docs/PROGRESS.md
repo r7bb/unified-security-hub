@@ -28,7 +28,7 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * [ ] **B1 SAST worker.** Confirm which scanners the course expects (Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** ZAP scan, time boxed, recheck the target with `validate_target_url` first. Host OWASP Juice Shop (EC2 or a Fargate service) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
-* [ ] **B4 Dashboard.** Static page served by the API (mount it in `services/api/app/main.py`). Views: submit scan with zip upload, job detail with report links, findings with suppress, trends (open highs, mean time to remediate). Uses only the REST API in CONTRACTS C6. *Check: whole demo flow in a browser, no curl.*
+* [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
 
@@ -40,6 +40,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend.
 
 ## Session log
+
+### 2026-10-23, Allen
+**Done**
+* Split the FastAPI app into routers under `services/api/app/routers/`. `store.py` is still the only AWS client.
+* Added the Next.js console in `dashboard/` with sign-in, scans, findings, and targets. The browser calls `/bff`; the server adds the API key.
+* ALB now defaults to the console on port 3000 and sends `/api/*`, `/webhooks/*`, and `/health` to the API. `scripts/push_images.sh` builds the `web` image. `make secrets` also writes the console password and session secret.
+* Agent rules: Console section in `AGENTS.md`, `dashboard/AGENTS.md`, and `.cursor/rules/dashboard.mdc`.
+
+**Not yet verified:** Learner Lab apply, a browser pass against a live API, and the GitHub Actions dashboard job. B4 stays open until the demo flow runs on the deployed API.
+
+**Next for Rohit:** A2 still comes before `enable_api`. When A5 turns the API on, run `make secrets` so `/ush/dashboard_password` and `/ush/session_secret` exist, then `make images` includes `web`.
+**Next for Allen:** B1 SAST worker. The console shell is in place for B4.
 
 ### 2026-10-22, Rohit (with Claude), A1
 **Done**

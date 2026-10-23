@@ -14,3 +14,6 @@ false while the queue and workers are still coming up.
 ```bash
 docker build -f services/api/Dockerfile -t ush-api .
 ```
+
+Routes live in `app/routers/`. `app/store.py` is the only module that calls AWS.
+`app/main.py` mounts the routers and stays the uvicorn target (`app.main:app`).

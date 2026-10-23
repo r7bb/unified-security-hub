@@ -1,0 +1,22 @@
+---
+description: Next.js console structure, auth, and data flow
+globs: dashboard/**/*
+alwaysApply: false
+---
+
+# Dashboard
+
+Follow `dashboard/AGENTS.md` and the Console section of `AGENTS.md`.
+
+- Pages compose features. Features call `lib/api/client.ts`. The BFF adds the API key.
+- Zustand is only `stores/selection.ts`. Server results stay in TanStack Query.
+- shadcn components stay in `components/ui`.
+- New FastAPI paths stay under `/api` so the ALB can route them to port 8000.
+
+```tsx
+// BAD
+fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/findings`)
+
+// GOOD
+hub<FindingRecord[]>(`/findings?project=${project}`)
+```

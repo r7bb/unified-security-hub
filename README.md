@@ -24,7 +24,7 @@ The live tracker with checkboxes and the session log is **[docs/PROGRESS.md](doc
 | Track | Owner | Status |
 |---|---|---|
 | A. Platform and pipeline (Terraform, API, queue, dispatcher, processor, PR gate, alerts) | Rohit | Code scaffolded and core library tested. Not deployed yet. |
-| B. Scanners and dashboard (SAST and Pentest images, dashboard UI, benchmark, correlation) | Allen | Worker stubs and contracts ready. Not started. |
+| B. Scanners and dashboard (SAST and Pentest images, dashboard UI, benchmark, correlation) | Allen | Console shell is in `dashboard/`. Workers are still stubs. |
 | Shared (threat tests, demo, report) | Both | 4 of 6 STRIDE rows already have tests. |
 
 ## Repo map
@@ -45,7 +45,7 @@ services/dispatcher/  Lambda: SQS to ECS RunTask with a concurrency cap         
 services/processor/   Lambda: S3 report to SARIF, lifecycle, gate, GitHub, SNS        [Rohit]
 workers/sast/         SAST Fargate image (stub)                                        [Allen]
 workers/pentest/      Pentest Fargate image (stub)                                     [Allen]
-dashboard/            Dashboard UI (not started)                                       [Allen]
+dashboard/            Next.js console. Server calls C6 through /bff.              [Allen]
 benchmark/            Seeded test repo and Juice Shop runs (not started)               [Allen]
 infra/terraform/      Whole stack as code, Learner Lab friendly                        [Rohit]
 scripts/              build_lambdas, push_images, create_secrets

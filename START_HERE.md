@@ -22,7 +22,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `infra/terraform/` | The whole AWS stack as code, built for Learner Lab (uses LabRole) | Rohit |
 | `scripts/` | Build Lambdas, push Docker images, store secrets in SSM | Rohit |
 | `workers/sast/`, `workers/pentest/` | Scanner containers, stubs with TODOs | Allen |
-| `dashboard/`, `benchmark/` | Placeholders with a plan | Allen |
+| `dashboard/`, `benchmark/` | Next.js console in `dashboard/`. Benchmark still a plan | Allen |
 | `tests/` | Unit and threat tests | Shared |
 | `Makefile`, `pyproject.toml`, `requirements-dev.txt`, `.github/workflows/ci.yml`, `.gitignore`, `.env.example` | Tooling and CI | Shared |
 

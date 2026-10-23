@@ -33,6 +33,12 @@ resource "aws_security_group" "api" {
     protocol        = "tcp"
     security_groups = [aws_security_group.alb[0].id]
   }
+  ingress {
+    from_port       = 3000
+    to_port         = 3000
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb[0].id]
+  }
   egress {
     from_port   = 0
     to_port     = 0
@@ -60,8 +66,13 @@ resource "aws_instance" "api" {
     dnf install -y docker
     systemctl enable --now docker
     REGISTRY=${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com
-    aws ecr get-login-password --region ${var.region} | docker login --username AWS --password-stdin $REGISTRY
-    docker run -d --restart unless-stopped -p 8000:8000 \
+    aws ecr get-login-password --region ${var.region} | docker login --username AWS --password-stdin "$REGISTRY"
+    docker network inspect ush >/dev/null 2>&1 || docker network create ush
+    docker rm -f ush-api ush-web || true
+    API_KEY="$(aws ssm get-parameter --region ${var.region} --name ${var.api_key_param} --with-decryption --query Parameter.Value --output text)"
+    DASH_PASSWORD="$(aws ssm get-parameter --region ${var.region} --name ${var.dashboard_password_param} --with-decryption --query Parameter.Value --output text)"
+    SESSION_SECRET="$(aws ssm get-parameter --region ${var.region} --name ${var.session_secret_param} --with-decryption --query Parameter.Value --output text)"
+    docker run -d --name ush-api --network ush --restart unless-stopped -p 8000:8000 \
       --log-driver awslogs --log-opt awslogs-region=${var.region} --log-opt awslogs-group=${aws_cloudwatch_log_group.workers["api"].name} \
       -e AWS_REGION=${var.region} \
       -e BUCKET=${aws_s3_bucket.artifacts.bucket} \
@@ -73,6 +84,13 @@ resource "aws_instance" "api" {
       -e GITHUB_TOKEN_PARAM=${var.github_token_param} \
       -e API_KEY_PARAM=${var.api_key_param} \
       ${aws_ecr_repository.repo["api"].repository_url}:${var.image_tag}
+    docker run -d --name ush-web --network ush --restart unless-stopped -p 3000:3000 \
+      --log-driver awslogs --log-opt awslogs-region=${var.region} --log-opt awslogs-group=${aws_cloudwatch_log_group.workers["web"].name} \
+      -e API_BASE_URL=http://ush-api:8000 \
+      -e API_KEY="$$API_KEY" \
+      -e DASHBOARD_PASSWORD="$$DASH_PASSWORD" \
+      -e SESSION_SECRET="$$SESSION_SECRET" \
+      ${aws_ecr_repository.repo["web"].repository_url}:${var.image_tag}
   EOT
 
   tags = { Name = "${local.name}_api" }
@@ -105,6 +123,25 @@ resource "aws_lb_target_group_attachment" "api" {
   port             = 8000
 }
 
+resource "aws_lb_target_group" "web" {
+  count    = var.enable_api ? 1 : 0
+  name     = "${local.name}-web"
+  port     = 3000
+  protocol = "HTTP"
+  vpc_id   = data.aws_vpc.default.id
+  health_check {
+    path    = "/healthz"
+    matcher = "200"
+  }
+}
+
+resource "aws_lb_target_group_attachment" "web" {
+  count            = var.enable_api ? 1 : 0
+  target_group_arn = aws_lb_target_group.web[0].arn
+  target_id        = aws_instance.api[0].id
+  port             = 3000
+}
+
 resource "aws_lb_listener" "http" {
   count             = var.enable_api ? 1 : 0
   load_balancer_arn = aws_lb.api[0].arn
@@ -112,6 +149,21 @@ resource "aws_lb_listener" "http" {
   protocol          = "HTTP"
   default_action {
     type             = "forward"
+    target_group_arn = aws_lb_target_group.web[0].arn
+  }
+}
+
+resource "aws_lb_listener_rule" "api_paths" {
+  count        = var.enable_api ? 1 : 0
+  listener_arn = aws_lb_listener.http[0].arn
+  priority     = 10
+  action {
+    type             = "forward"
     target_group_arn = aws_lb_target_group.api[0].arn
+  }
+  condition {
+    path_pattern {
+      values = ["/api/*", "/webhooks/*", "/health"]
+    }
   }
 }

@@ -34,6 +34,7 @@ The CI baseline is [.github/workflows/ci.yml](.github/workflows/ci.yml).
 | Area | Local verification |
 | --- | --- |
 | Python | `ruff check core services workers tests`, `python -m pytest -q` |
+| Dashboard | In `dashboard/`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build` |
 | Terraform | `./scripts/build_lambdas.sh`, then `terraform -chdir=infra/terraform fmt -check`, `init -backend=false`, and `validate` |
 | Documentation only | Check accuracy, paths, and Markdown |
 

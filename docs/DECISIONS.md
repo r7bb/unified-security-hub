@@ -23,3 +23,5 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 **D10 Secrets.** Webhook secret, GitHub token and API key live in SSM Parameter Store, written by `scripts/create_secrets.sh`, never in Terraform state or the repo.
 
 **D11 Gitleaks output.** The parser drops the secret and match text. Only rule, file and line are stored.
+
+**D12 Console.** The dashboard is a Next.js app in `dashboard/`, on the same EC2 instance as the API. The ALB sends `/api/*`, `/webhooks/*`, and `/health` to port 8000 and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.

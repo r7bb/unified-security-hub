@@ -108,6 +108,33 @@ session with `make destroy`.
 Terraform uses one file per concern and `local.name` (`ush`). Run
 `terraform fmt` on touched files.
 
+## Console
+
+The dashboard is a Next.js app in `dashboard/`. Allen owns that directory.
+Rohit owns the API routers, `infra/terraform/api.tf`, and image push. Both of
+you read this section before changing either side.
+
+- Pages live under `app/(console)` and only render a feature from `features/`.
+  shadcn primitives stay in `components/ui`. A new screen is a route, a feature
+  component, and a TanStack Query hook.
+- `lib/api/client.ts` is the only browser code that calls the hub. It fetches
+  `/bff/...`. `app/bff/[...path]/route.ts` checks the session cookie and calls
+  FastAPI with `X-API-Key`. The key is `API_KEY` on the server. It is never a
+  `NEXT_PUBLIC_` variable.
+- Zustand `stores/selection.ts` stores the selected project and branch. Server
+  data stays in TanStack Query.
+- Sign-in is `DASHBOARD_PASSWORD` and an httpOnly cookie signed with
+  `SESSION_SECRET`. Both values are SSM parameters written by
+  `scripts/create_secrets.sh`.
+- The ALB sends `/api/*`, `/webhooks/*`, and `/health` to the API on port 8000.
+  Everything else, including `/`, `/login`, `/bff`, and `/healthz`, goes to the
+  console on port 3000. A new FastAPI route keeps the `/api` prefix. A new
+  Next route stays off that prefix.
+- DynamoDB remains the database. `services/api/app/store.py` remains the only
+  AWS client in the API. New routes go in `services/api/app/routers/`.
+- Local UI: `docker compose -f deploy/compose/compose.yaml up --build`.
+  Production images: `scripts/push_images.sh`, including `web`.
+
 ## Session ritual
 
 Start:
@@ -118,7 +145,8 @@ Start:
 
 End:
 
-1. Run `make test` and `ruff check core services workers tests`.
+1. Run `make test` and `ruff check core services workers tests`. If `dashboard/`
+   changed, also run `npm run typecheck` and `npm run lint` there.
 2. Add a session-log entry at the top of `docs/PROGRESS.md`: date, who, what
    landed, what is still unverified, and the next step for each person. Tick a
    box only when its acceptance check passed.
@@ -136,7 +164,8 @@ End:
   services workers tests` and `python -m pytest -q`. For Terraform changes, also
   run `./scripts/build_lambdas.sh`, `terraform -chdir=infra/terraform fmt -check`,
   `terraform -chdir=infra/terraform init -backend=false`, and
-  `terraform -chdir=infra/terraform validate`.
+  `terraform -chdir=infra/terraform validate`. For `dashboard/` changes, run
+  `npm run typecheck`, `npm run lint`, and `npm run build` in that directory.
 - Documentation-only changes need accurate paths and Markdown. Application tests
   are required when executable behavior also changes.
 - Push a verified milestone. Leave unverified work local unless the user asks

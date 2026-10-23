@@ -26,7 +26,10 @@ make images    # ECR images for sast, pentest, and api
 ```
 
 `make plan` and `make apply` run `build` first. CI validates Terraform with
-`init -backend=false` and does not apply.
+`init -backend=false` and does not apply. When `enable_api` is true, the same
+instance runs the API on port 8000 and the Next.js console on port 3000.
+`make secrets` must already have written `/ush/dashboard_password` and
+`/ush/session_secret`. `make images` pushes the `web` image with the others.
 
 Scanner images build from the repository root:
 

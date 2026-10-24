@@ -23,6 +23,34 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 7. Monitoring, tracing, load, benchmark: A8, B5.
 8. Stretch: B6, public pentest targets.
 
+## Next steps
+
+The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next step is the first deploy, then checking each merged piece on real AWS.
+
+**Rohit, in this order:**
+
+1. **Next:** start the Learner Lab, paste its credentials into `~/.aws/credentials`, and confirm `aws sts get-caller-identity`.
+2. `make state` (once per account), then `make secrets`.
+3. **A2:** `make plan` and `make apply` with `enable_api = false`. Tick A2 when the bucket, tables, queues, SNS, ECR repos, both clusters and the Lambdas exist.
+4. **A3, A4:** processor smoke test and the fake worker end to end.
+5. AWS checks for the merged work, ticking each box only when its check passes:
+   * A11: a redelivered message reuses the same task (`clientToken`); record the result in D17.
+   * A7: a worker that exits 1, one that sleeps past its time box, and an image that cannot be pulled all end FAILED with an alert.
+   * A10: a second `make plan` waits on the lock.
+   * A12 and A13 (`enable_api = true`): a test repo PR gets its status with the API service stopped; stopping the task brings a new one up.
+   * A9 (`enable_private_workers = true`, one session): Learner Lab allows the endpoints and a SAST scan completes without internet.
+   * A8: `scripts/trace_job.sh` on a real job, RunTask tags allowed on LabRole, one alarm email arrives.
+6. `make destroy` at the end of every session.
+
+**Allen:**
+
+1. **Next:** review D15 to D21 and ARCHITECTURE.md (S5) and say what you would change.
+2. **B1:** the course `sast/` scanner, honouring `SCAN_TIMEOUT_SECONDS` and writing reports with `IfNoneMatch="*"` (C1).
+3. Console: finish PR #4 (hardening), show `STARTING` like `QUEUED`, and add polling from D20 (B4).
+4. **B2:** Juice Shop in `private_subnet_ids` on port 3000, ZAP without update checks; settle D13 with Rohit.
+
+**Both:** update slide 3 from the diagram in ARCHITECTURE.md once D15 to D21 are agreed.
+
 ## Track A, Rohit
 
 * [x] **A0 Scaffold.** Repo layout, core library, API, dispatcher, processor, Terraform, scripts, CI. *Check: 40 unit and threat tests pass.*
@@ -36,7 +64,7 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 * [ ] **A8 Monitoring, tracing and load** (D21). Job ID in every log line, a `job_id` tag on tasks, `scripts/trace_job.sh`. Alarms on DLQ, queue age, Lambda errors, reaper failures, stuck scans, ALB 5xx. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
 * [ ] **A9 Private network** (D15). Our own VPC with public and private subnets in two AZs. Workers and Juice Shop are private, with the S3 gateway endpoint and ECR API, ECR Docker and Logs interface endpoints behind `enable_private_workers`. Security groups: SAST egress to the endpoints only, pentest egress to Juice Shop and the endpoints. Confirm Learner Lab allows interface endpoints. *Check: a SAST task cannot reach github.com but still completes; the endpoints cost nothing once the flag is off.*
 * [ ] **A10 Terraform remote state** (D19). `scripts/bootstrap_state.sh` creates `ush-tfstate-{account_id}` (versioned, encrypted, public access blocked). Partial `backend "s3"` with `use_lockfile = true`; `make init` passes the bucket. Runbook updated. Do this before A2. *Check: `make plan` from a fresh clone sees the same state, and a second concurrent `plan` waits on the lock.*
-* [ ] **A11 One task per scan** (D17). Dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and the event source mapping gets `maximum_concurrency = 2`. Unit tests with a fake table and fake ECS. *Check: two deliveries of the same message start one task; a crash between `RunTask` and the update does not start a second.*
+* [x] **A11 One task per scan** (D17). Dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and the event source mapping gets `maximum_concurrency = 2`. Unit tests with a fake table and fake ECS. *Check: two deliveries of the same message start one task; a crash between `RunTask` and the update does not start a second.*
 * [ ] **A12 Webhook Lambda** (D18). ALB sends `/webhooks/*` to a Lambda that checks the HMAC, downloads the PR zip to S3 under a size limit, and enqueues. The API no longer handles webhooks. *Check: with the API service stopped, a PR still gets its `ush/sast` status.*
 * [ ] **A13 API and console on ECS** (D18). One Fargate service with the API (8000) and console (3000) containers in the public subnets, security group open to the ALB only, replacing the EC2 instance and its user data. *Check: stopping the task brings a new one up and `/health` recovers without manual steps.*
 
@@ -58,6 +86,19 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-24, Rohit (with Claude), stack merged
+
+#### Done
+
+* Merged #5 (API key), #6 (design), then the A11, A7, A10, A12, A13, A9 and A8 stack (#7 to #13) into `main` with merge commits, since squashing a stack means force pushing every branch above it.
+* Ticked A11 (its unit test check passed). Every other merged task waits for its AWS check.
+* Added a Next steps section at the top of this file.
+
+**Not yet verified:** anything on AWS.
+
+**Next for Rohit:** see Next steps, starting with Learner Lab credentials.
+**Next for Allen:** see Next steps, starting with the design review (S5).
 
 ### 2026-10-24, Rohit (with Claude), warnings cleared
 

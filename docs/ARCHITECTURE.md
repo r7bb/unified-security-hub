@@ -44,7 +44,7 @@ flowchart LR
   sast & pen --> s3gw --> s3[(S3 reports)]
   s3 -->|ObjectCreated| proc[Processor Lambda]
   proc --> ddb[(DynamoDB)] & sns[SNS email] & ghs[GitHub status]
-  ecs[ECS task STOPPED events<br/>+ 5 min schedule] --> reaper[Reaper Lambda] --> ddb
+  ecs[ECS task STOPPED events<br/>+ 5 min schedule] --> reaper[Reaper Lambda] -->|error report| s3
 ```
 
 The Lambdas stay outside the VPC. They only call AWS APIs and GitHub, so keeping them out avoids a NAT gateway.
@@ -62,15 +62,16 @@ QUEUED ──claim──> STARTING ──task ARN saved──> RUNNING ──> C
                                      └──> FAILED   (terminal states never change)
 ```
 
-| What goes wrong | How we notice | Who sets FAILED |
+| What goes wrong | How we notice | Who reports it |
 |---|---|---|
 | Scanner raises a handled error | Worker writes an error envelope | Processor (exists today) |
-| Crash, out of memory (exit 137), non zero exit, image pull failure, task never starts | ECS Task State Change `STOPPED` event through EventBridge | **Reaper Lambda** (new, A7) |
-| Exit 0 without a report | Same `STOPPED` event, report key missing in S3 | Reaper |
-| Scan hangs | Worker time box (`SCAN_TIMEOUT_SECONDS`, SAST 10 min, pentest 30 min), then a reaper sweep every 5 minutes stops tasks past the limit | Reaper (calls `StopTask`) |
-| `RunTask` keeps failing | Three receives, then the dead letter queue and its alarm | SQS; the sweep also fails scans stuck in `STARTING` |
+| Crash, out of memory (exit 137), non zero exit, image pull failure, task never starts | ECS Task State Change `STOPPED` event through EventBridge, no report in S3 | **Reaper Lambda** (A7) writes an error report |
+| Exit 0 without a report | Same `STOPPED` event, report key missing in S3 | Reaper writes an error report |
+| Scan hangs | Worker time box (`SCAN_TIMEOUT_SECONDS`, SAST 10 min, pentest 30 min), then a reaper sweep every 5 minutes for tasks past the limit plus 5 minutes | Reaper writes an error report, then calls `StopTask` |
+| `RunTask` keeps failing | Three receives, then the dead letter queue and its alarm | SQS; the sweep also reports scans stuck in `STARTING` |
+| PR source download fails or hangs | The webhook's fetch, or the sweep for jobs stuck in `FETCHING_SOURCE` | Webhook or reaper writes an error report |
 
-All of these writes are conditional (only from `STARTING` or `RUNNING`), so whoever writes the outcome first wins. A report that arrives after the reaper marked the scan failed is logged and ignored.
+The reaper never writes job state. It writes the missing report as an error envelope, only if no report exists (an S3 conditional write), and the processor fails the scan through its normal path. So the processor is the one writer of outcomes, alerts and the PR status, and every outcome write is conditional on the scan not being finished yet. A report that arrives after the scan finished is logged and ignored.
 
 **Could one job start two scan tasks?** Today, yes, and that's a bug we found while answering this (A11):
 * SQS standard queues deliver at least once. Two copies can both read `QUEUED` and both call `RunTask`, because `dispatch()` checks status, launches, and only then writes `RUNNING`.
@@ -133,11 +134,11 @@ All three use on demand capacity. Full field list in [CONTRACTS.md](CONTRACTS.md
 
 | Table | Partition key | Sort key | Indexes | Main reads |
 |---|---|---|---|---|
-| `ush_jobs` | `job_id` | | `by_project_branch` (`project_branch`, `created_at`); planned sparse `by_in_flight` (`in_flight`, `started_at`) | Job detail, job history per branch, reaper sweep of in flight scans |
+| `ush_jobs` | `job_id` | | `by_project_branch` (`project_branch`, `created_at`) | Job detail, job history per branch, reaper sweep (filtered table scan) |
 | `ush_findings` | `project_branch` (`"{project}#{branch}"`) | `fingerprint` | | Current state of every finding on a branch, lifecycle diff, suppress |
 | `ush_targets` | `target_id` | | | Target lookup and ownership verification |
 
-The sparse index holds a job only while one of its scans is `STARTING` or `RUNNING`. That way the sweep queries a handful of items instead of scanning the table.
+The reaper's sweep scans the jobs table with a filter on unfinished statuses every 5 minutes. At our size that costs almost nothing and needs no extra index; a sparse index on in flight scans is the upgrade if the table grows.
 
 ## Worth considering as you build
 
@@ -153,7 +154,7 @@ It polls `GET /api/scans/{job_id}` with TanStack Query (D20):
 ### How would we trace a scan that never finished?
 
 `job_id` is the one shared ID (D21). It's already in the SQS message, the task environment, the S3 keys and the processor's lookups. To close the gaps:
-* **Structured logs:** every component logs JSON with a `job_id` field, so one CloudWatch Logs Insights query across the log groups shows the whole path.
+* **Logs:** every log line about a job contains its job ID (a UUID), so one CloudWatch Logs Insights search across the log groups shows the whole path.
 * **Task tags:** tasks get a `job_id` tag. Today `startedBy` is cut to 36 characters, which drops the end of the job ID.
 * **Trace script:** `scripts/trace_job.sh JOB_ID` prints the job item, each task's stop reason and exit code, the S3 objects, and the log lines.
 * **Alarms, all to the SNS topic:**

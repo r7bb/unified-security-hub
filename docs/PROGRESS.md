@@ -41,6 +41,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A13 API and console on ECS
+**Done**
+* The EC2 instance and its user data script are gone. One ECS Fargate service runs the API (8000) and console (3000) containers in one task, on its own `ush_web` cluster so it never counts against the scan cap or wakes the reaper. ECS restarts a failed task, and a deployment circuit breaker rolls back a bad image.
+* The console's `API_KEY`, `DASHBOARD_PASSWORD` and `SESSION_SECRET` come from SSM through the task definition's `secrets`, so no value is in Terraform or a shell script (the `$$` bug from PR #2 cannot recur). The console reaches the API on `localhost:8000` inside the task.
+* Target groups use `target_type = "ip"`. The task runs in the default VPC's public subnets with a public IP so it can pull from ECR without a NAT; its security group still accepts only the ALB.
+* `api_instance_type` is replaced by `service_cpu` (512), `service_memory` (1024) and `service_desired_count` (1). Docs updated.
+
+**Not yet verified:** on AWS (A13's check: stop the task, a new one comes up and `/health` recovers). LabRole reading SSM `SecureString` secrets as the execution role is assumed, not tested.
+
+**Next for Rohit:** A9 private network.
+**Handoff for Allen:** the console now runs in an ECS task beside the API; nothing changes in `dashboard/`.
+
 ### 2026-10-24, Rohit (with Claude), A12 webhook Lambda
 **Done**
 * New `services/webhook/` Lambda behind the ALB at `/webhooks/*` (D18). It checks the HMAC on the raw body (base64 bodies too), creates the job, answers 202, and fetches the PR zip in an async call to itself. A failed fetch writes an error report, so the PR gets a failing status; before, the job was marked FAILED and the PR waited forever. `QUEUED` is only set from `FETCHING_SOURCE`, so a job the reaper failed stays failed.

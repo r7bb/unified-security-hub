@@ -1,6 +1,6 @@
 # API
 
-FastAPI app for the EC2 instance behind the ALB. It accepts scan requests,
+FastAPI app on ECS Fargate behind the ALB, in one task with the console (D18). It accepts scan requests,
 presigned uploads and registered targets. GitHub webhooks go to `services/webhook/` (D18).
 
 AWS access goes through `app/store.py`. Secrets come from SSM at runtime

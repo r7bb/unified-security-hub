@@ -1,9 +1,6 @@
-# EC2 + ALB for the dashboard and REST API. Only created when enable_api = true.
-# HTTP only for now: Learner Lab has no domain for an ACM cert (docs/DECISIONS.md D5).
-
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
-}
+# ALB plus one ECS Fargate service running the REST API (8000) and the Next.js console (3000)
+# (docs/DECISIONS.md D14, D18). Only created when enable_api = true. ECS replaces a failed task by
+# itself. HTTP only: Learner Lab has no domain for an ACM cert (D5).
 
 resource "aws_security_group" "alb" {
   count  = var.enable_api ? 1 : 0
@@ -47,53 +44,6 @@ resource "aws_security_group" "api" {
   }
 }
 
-resource "aws_instance" "api" {
-  count                  = var.enable_api ? 1 : 0
-  ami                    = data.aws_ssm_parameter.al2023.value
-  instance_type          = var.api_instance_type
-  subnet_id              = local.subnets[0]
-  vpc_security_group_ids = [aws_security_group.api[0].id]
-  iam_instance_profile   = "LabInstanceProfile"
-
-  metadata_options {
-    http_tokens = "required" # IMDSv2 only
-  }
-
-  user_data_replace_on_change = true
-  user_data                   = <<-EOT
-    #!/bin/bash
-    set -eux
-    dnf install -y docker
-    systemctl enable --now docker
-    REGISTRY=${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com
-    aws ecr get-login-password --region ${var.region} | docker login --username AWS --password-stdin "$REGISTRY"
-    docker network inspect ush >/dev/null 2>&1 || docker network create ush
-    docker rm -f ush-api ush-web || true
-    API_KEY="$(aws ssm get-parameter --region ${var.region} --name ${var.api_key_param} --with-decryption --query Parameter.Value --output text)"
-    DASH_PASSWORD="$(aws ssm get-parameter --region ${var.region} --name ${var.dashboard_password_param} --with-decryption --query Parameter.Value --output text)"
-    SESSION_SECRET="$(aws ssm get-parameter --region ${var.region} --name ${var.session_secret_param} --with-decryption --query Parameter.Value --output text)"
-    docker run -d --name ush-api --network ush --restart unless-stopped -p 8000:8000 \
-      --log-driver awslogs --log-opt awslogs-region=${var.region} --log-opt awslogs-group=${aws_cloudwatch_log_group.workers["api"].name} \
-      -e AWS_REGION=${var.region} \
-      -e BUCKET=${aws_s3_bucket.artifacts.bucket} \
-      -e QUEUE_URL=${aws_sqs_queue.scans.url} \
-      -e JOBS_TABLE=${aws_dynamodb_table.jobs.name} \
-      -e TARGETS_TABLE=${aws_dynamodb_table.targets.name} \
-      -e FINDINGS_TABLE=${aws_dynamodb_table.findings.name} \
-      -e API_KEY_PARAM=${var.api_key_param} \
-      ${aws_ecr_repository.repo["api"].repository_url}:${var.image_tag}
-    docker run -d --name ush-web --network ush --restart unless-stopped -p 3000:3000 \
-      --log-driver awslogs --log-opt awslogs-region=${var.region} --log-opt awslogs-group=${aws_cloudwatch_log_group.workers["web"].name} \
-      -e API_BASE_URL=http://ush-api:8000 \
-      -e API_KEY="$API_KEY" \
-      -e DASHBOARD_PASSWORD="$DASH_PASSWORD" \
-      -e SESSION_SECRET="$SESSION_SECRET" \
-      ${aws_ecr_repository.repo["web"].repository_url}:${var.image_tag}
-  EOT
-
-  tags = { Name = "${local.name}_api" }
-}
-
 resource "aws_lb" "api" {
   count              = var.enable_api ? 1 : 0
   name               = "${local.name}-alb"
@@ -103,41 +53,29 @@ resource "aws_lb" "api" {
 }
 
 resource "aws_lb_target_group" "api" {
-  count    = var.enable_api ? 1 : 0
-  name     = "${local.name}-api"
-  port     = 8000
-  protocol = "HTTP"
-  vpc_id   = data.aws_vpc.default.id
+  count       = var.enable_api ? 1 : 0
+  name        = "${local.name}-api"
+  port        = 8000
+  protocol    = "HTTP"
+  target_type = "ip" # Fargate tasks register by IP
+  vpc_id      = data.aws_vpc.default.id
   health_check {
     path    = "/health"
     matcher = "200"
   }
 }
 
-resource "aws_lb_target_group_attachment" "api" {
-  count            = var.enable_api ? 1 : 0
-  target_group_arn = aws_lb_target_group.api[0].arn
-  target_id        = aws_instance.api[0].id
-  port             = 8000
-}
-
 resource "aws_lb_target_group" "web" {
-  count    = var.enable_api ? 1 : 0
-  name     = "${local.name}-web"
-  port     = 3000
-  protocol = "HTTP"
-  vpc_id   = data.aws_vpc.default.id
+  count       = var.enable_api ? 1 : 0
+  name        = "${local.name}-web"
+  port        = 3000
+  protocol    = "HTTP"
+  target_type = "ip" # Fargate tasks register by IP
+  vpc_id      = data.aws_vpc.default.id
   health_check {
     path    = "/healthz"
     matcher = "200"
   }
-}
-
-resource "aws_lb_target_group_attachment" "web" {
-  count            = var.enable_api ? 1 : 0
-  target_group_arn = aws_lb_target_group.web[0].arn
-  target_id        = aws_instance.api[0].id
-  port             = 3000
 }
 
 resource "aws_lb_listener" "http" {
@@ -164,4 +102,107 @@ resource "aws_lb_listener_rule" "api_paths" {
       values = ["/api/*", "/health"]
     }
   }
+}
+
+# Its own cluster: the dispatcher's concurrency cap counts running tasks in the scan cluster, and the
+# reaper watches that cluster's STOPPED events.
+resource "aws_ecs_cluster" "web" {
+  count = var.enable_api ? 1 : 0
+  name  = "${local.name}_web"
+}
+
+resource "aws_ecs_task_definition" "web" {
+  count                    = var.enable_api ? 1 : 0
+  family                   = "${local.name}_web"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.service_cpu
+  memory                   = var.service_memory
+  execution_role_arn       = local.lab_role_arn # pulls images and reads the console secrets from SSM
+  task_role_arn            = local.lab_role_arn # the API's DynamoDB, S3, SQS and SSM calls
+
+  container_definitions = jsonencode([
+    {
+      name         = "api"
+      image        = "${aws_ecr_repository.repo["api"].repository_url}:${var.image_tag}"
+      essential    = true
+      portMappings = [{ containerPort = 8000 }]
+      environment = [for k, v in {
+        AWS_REGION     = var.region
+        BUCKET         = aws_s3_bucket.artifacts.bucket
+        QUEUE_URL      = aws_sqs_queue.scans.url
+        JOBS_TABLE     = aws_dynamodb_table.jobs.name
+        TARGETS_TABLE  = aws_dynamodb_table.targets.name
+        FINDINGS_TABLE = aws_dynamodb_table.findings.name
+        API_KEY_PARAM  = var.api_key_param
+      } : { name = k, value = v }]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.workers["api"].name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "api"
+        }
+      }
+    },
+    {
+      name         = "web"
+      image        = "${aws_ecr_repository.repo["web"].repository_url}:${var.image_tag}"
+      essential    = true
+      portMappings = [{ containerPort = 3000 }]
+      dependsOn    = [{ containerName = "api", condition = "START" }]
+      environment  = [{ name = "API_BASE_URL", value = "http://localhost:8000" }] # same task network
+      # ECS reads these from SSM at start; the values never appear in Terraform or the task definition.
+      secrets = [for k, param in {
+        API_KEY            = var.api_key_param
+        DASHBOARD_PASSWORD = var.dashboard_password_param
+        SESSION_SECRET     = var.session_secret_param
+      } : { name = k, valueFrom = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${param}" }]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.workers["web"].name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "web"
+        }
+      }
+    },
+  ])
+}
+
+resource "aws_ecs_service" "web" {
+  count                             = var.enable_api ? 1 : 0
+  name                              = "${local.name}_web"
+  cluster                           = aws_ecs_cluster.web[0].id
+  task_definition                   = aws_ecs_task_definition.web[0].arn
+  launch_type                       = "FARGATE"
+  desired_count                     = var.service_desired_count
+  health_check_grace_period_seconds = 60
+
+  # Public subnets with a public IP so the task can pull from ECR without a NAT gateway (D15);
+  # the security group only accepts traffic from the ALB.
+  network_configuration {
+    subnets          = local.subnets
+    security_groups  = [aws_security_group.api[0].id]
+    assign_public_ip = true
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.api[0].arn
+    container_name   = "api"
+    container_port   = 8000
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.web[0].arn
+    container_name   = "web"
+    container_port   = 3000
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  depends_on = [aws_lb_listener.http]
 }

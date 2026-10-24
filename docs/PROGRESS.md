@@ -41,6 +41,17 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A12 webhook Lambda
+**Done**
+* New `services/webhook/` Lambda behind the ALB at `/webhooks/*` (D18). It checks the HMAC on the raw body (base64 bodies too), creates the job, answers 202, and fetches the PR zip in an async call to itself. A failed fetch writes an error report, so the PR gets a failing status; before, the job was marked FAILED and the PR waited forever. `QUEUED` is only set from `FETCHING_SOURCE`, so a job the reaper failed stays failed.
+* The API no longer serves `/webhooks/github` and no longer holds the webhook secret or GitHub token. Job items and queue messages come from `ush_core.jobs` (`new_job_item`, `scan_message`) in both places.
+* Terraform `webhook.tf`: the Lambda, a Lambda target group, permission and a priority 5 listener rule (ALB parts only when `enable_api`). Async retries are off; the fetch reports its own failures.
+
+**Not yet verified:** on AWS. A12's check (PR status with the API service stopped) needs A2, A5 and a test repo.
+
+**Next for Rohit:** A13 API and console on ECS.
+**Handoff for Allen:** none; the console never called the webhook.
+
 ### 2026-10-24, Rohit (with Claude), A10 remote state
 **Done**
 * Terraform state moves to S3 (D19): `backend "s3"` with `use_lockfile = true` and encryption, bucket passed at init. `required_version` is now 1.11 or newer for S3 lock files.

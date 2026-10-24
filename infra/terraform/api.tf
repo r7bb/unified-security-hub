@@ -80,8 +80,6 @@ resource "aws_instance" "api" {
       -e JOBS_TABLE=${aws_dynamodb_table.jobs.name} \
       -e TARGETS_TABLE=${aws_dynamodb_table.targets.name} \
       -e FINDINGS_TABLE=${aws_dynamodb_table.findings.name} \
-      -e WEBHOOK_SECRET_PARAM=${var.webhook_secret_param} \
-      -e GITHUB_TOKEN_PARAM=${var.github_token_param} \
       -e API_KEY_PARAM=${var.api_key_param} \
       ${aws_ecr_repository.repo["api"].repository_url}:${var.image_tag}
     docker run -d --name ush-web --network ush --restart unless-stopped -p 3000:3000 \
@@ -163,7 +161,7 @@ resource "aws_lb_listener_rule" "api_paths" {
   }
   condition {
     path_pattern {
-      values = ["/api/*", "/webhooks/*", "/health"]
+      values = ["/api/*", "/health"]
     }
   }
 }

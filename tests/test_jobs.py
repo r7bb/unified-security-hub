@@ -84,3 +84,26 @@ def test_finished_and_queued_scans_are_never_overdue():
 def test_a_scan_without_a_start_time_is_left_alone():
     # Jobs created before started_at existed; nothing reliable to measure.
     assert overdue(_job(scan_status={"sast": "RUNNING"}), NOW, LIMITS) == []
+
+
+def test_a_new_job_item_has_every_field_the_pipeline_reads():
+    from ush_core.jobs import new_job_item
+
+    item = new_job_item(job_id="j1", project="r7bb/demo", branch="feat", scan_types=["sast"], requester="allen",
+                        source="github", status="FETCHING_SOURCE", created_at="t0", commit_sha="abc", pr_number=None)
+    assert item["project_branch"] == "r7bb/demo#feat"
+    assert item["scan_status"] == {"sast": "QUEUED"}
+    assert {k: item[k] for k in ("task_arns", "started_at", "results", "errors")} == dict.fromkeys(
+        ("task_arns", "started_at", "results", "errors"), {})
+    assert item["source_key"] == "uploads/j1/source.zip"
+    assert item["commit_sha"] == "abc" and "pr_number" not in item
+    assert item["created_at"] == item["updated_at"] == "t0"
+
+
+def test_the_scan_message_matches_contract_c2():
+    from ush_core.jobs import scan_message
+
+    job = {"job_id": "j1", "scan_types": ["sast", "pentest"], "source_key": "uploads/j1/source.zip",
+           "target_url": "http://10.20.1.10:3000", "project": "ignored"}
+    assert scan_message(job) == {"job_id": "j1", "scan_types": ["sast", "pentest"],
+                                 "source_key": "uploads/j1/source.zip", "target_url": "http://10.20.1.10:3000"}

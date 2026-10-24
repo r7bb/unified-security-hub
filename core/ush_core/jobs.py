@@ -64,3 +64,30 @@ def overdue(job: dict, now: datetime, limits: Timeouts) -> list[tuple[str, str, 
             reason = f"ran past its time box of {limits.scan[scan_type]} s"
             found.append((scan_type, reason, job.get("task_arns", {}).get(scan_type)))
     return found
+
+
+def new_job_item(*, job_id: str, project: str, branch: str, scan_types: list[str], requester: str, source: str,
+                 status: str, created_at: str, **extra) -> dict:
+    """A jobs table item (docs/CONTRACTS.md C4). Extra fields that are None are left out."""
+    item = {
+        "job_id": job_id, "project": project, "branch": branch,
+        "project_branch": f"{project}#{branch}", "scan_types": scan_types,
+        "requester": requester, "source": source, "status": status,
+        "scan_status": {t: QUEUED for t in scan_types},
+        "task_arns": {}, "started_at": {}, "results": {}, "errors": {},
+        "created_at": created_at, "updated_at": created_at,
+        **{k: v for k, v in extra.items() if v is not None},
+    }
+    if "sast" in scan_types:
+        item["source_key"] = f"uploads/{job_id}/source.zip"
+    return item
+
+
+def scan_message(job: dict) -> dict:
+    """The SQS message for a job (docs/CONTRACTS.md C2)."""
+    msg = {"job_id": job["job_id"], "scan_types": job["scan_types"]}
+    if "sast" in job["scan_types"]:
+        msg["source_key"] = job["source_key"]
+    if "pentest" in job["scan_types"]:
+        msg["target_url"] = job["target_url"]
+    return msg

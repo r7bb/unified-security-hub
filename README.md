@@ -40,7 +40,9 @@ core/ush_core/        Shared pure Python library, fully unit tested. Both tracks
   lifecycle.py          NEW, OPEN, FIXED, REGRESSED, SUPPRESSED and the PR gate
   targets.py            pentest target URL safety and ownership tokens
   envelope.py           the raw report format workers write
-services/api/         FastAPI app for EC2 (REST API, webhook, presigned uploads)      [Rohit]
+services/api/         FastAPI app for EC2 (REST API, presigned uploads)               [Rohit]
+services/webhook/     Lambda: GitHub PR webhook behind the ALB, fetches the PR source [Rohit]
+services/reaper/      Lambda: ends crashed, stuck or overrunning scans                [Rohit]
 services/dispatcher/  Lambda: SQS to ECS RunTask with a concurrency cap               [Rohit]
 services/processor/   Lambda: S3 report to SARIF, lifecycle, gate, GitHub, SNS        [Rohit]
 workers/sast/         SAST Fargate image (stub)                                        [Allen]

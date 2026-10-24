@@ -126,8 +126,8 @@ you read this section before changing either side.
 - Sign-in is `DASHBOARD_PASSWORD` and an httpOnly cookie signed with
   `SESSION_SECRET`. Both values are SSM parameters written by
   `scripts/create_secrets.sh`.
-- The ALB sends `/api/*`, `/webhooks/*`, and `/health` to the API on port 8000.
-  Everything else, including `/`, `/login`, `/bff`, and `/healthz`, goes to the
+- The ALB sends `/api/*` and `/health` to the API on port 8000, and
+  `/webhooks/*` to the webhook Lambda (`services/webhook/`, D18). Everything else, including `/`, `/login`, `/bff`, and `/healthz`, goes to the
   console on port 3000. A new FastAPI route keeps the `/api` prefix. A new
   Next route stays off that prefix.
 - DynamoDB remains the database. `services/api/app/store.py` remains the only

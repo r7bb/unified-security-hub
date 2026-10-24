@@ -28,7 +28,7 @@ Rules for every worker:
 
 ## C2 SQS scan message
 
-Sent by the API (`services/api/app/store.py: enqueue`), read by the dispatcher.
+Sent by the API (`services/api/app/store.py: enqueue`) and the webhook Lambda, both built with `ush_core.jobs.scan_message`, read by the dispatcher.
 
 ```json
 {"job_id": "uuid", "scan_types": ["sast", "pentest"],
@@ -102,4 +102,4 @@ All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If t
 | `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` |
 | `POST /api/targets` | body `base_url, owner`. Returns `target_id`, `token` and where to serve it |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
-| `POST /webhooks/github` | GitHub only, HMAC signed |
+| `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

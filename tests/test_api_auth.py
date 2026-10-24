@@ -85,7 +85,10 @@ def test_nothing_else_is_mounted_under_api():
     assert others == []
 
 
-@pytest.mark.parametrize("name", ["GET /health", "POST /webhooks/github"])
-def test_health_and_webhook_do_not_use_the_api_key(name):
-    # The webhook is authenticated by its HMAC signature instead (ush_core.webhook).
-    assert not _uses_api_key(_routes()[name])
+def test_health_does_not_use_the_api_key():
+    assert not _uses_api_key(_routes()["GET /health"])
+
+
+def test_the_api_no_longer_serves_the_github_webhook():
+    # D18: the webhook Lambda behind the ALB handles /webhooks/*, so PR gating survives an API outage.
+    assert not [name for name in _routes() if "/webhooks/" in name]

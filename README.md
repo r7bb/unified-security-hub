@@ -8,7 +8,7 @@ Coding agents follow [AGENTS.md](AGENTS.md). Branches, checks, and review rules 
 
 A pull request webhook, a dashboard zip upload, or a registered API URL starts a scan. The job goes through SQS to a dispatcher Lambda, which launches isolated Fargate workers (SAST and Pentest). Workers write raw reports to S3. A processor Lambda converts them to SARIF, fingerprints every finding, compares with the last scan, fails the PR only for new high severity findings, and emails alerts through SNS. One dashboard shows findings, history and trends.
 
-```
+```text
 GitHub PR ┐                                         ┌ SAST worker (Fargate)    ┐
 Dashboard ┼→ ALB → EC2 API → SQS → Dispatcher Lambda ┤                          ├→ S3 reports → Processor Lambda ┬→ DynamoDB
           │          └ presigned S3 uploads  (DLQ)   └ Pentest worker (Fargate) ┘                                ├→ GitHub PR status
@@ -22,14 +22,14 @@ New here? Read **[START_HERE.md](START_HERE.md)** first.
 The live tracker with checkboxes and the session log is **[docs/PROGRESS.md](docs/PROGRESS.md)**. Read it first.
 
 | Track | Owner | Status |
-|---|---|---|
+| --- | --- | --- |
 | A. Platform and pipeline (Terraform, API, queue, dispatcher, processor, PR gate, alerts) | Rohit | Code scaffolded and core library tested. Not deployed yet. |
 | B. Scanners and dashboard (SAST and Pentest images, dashboard UI, benchmark, correlation) | Allen | Console shell is in `dashboard/`. Workers are still stubs. |
 | Shared (threat tests, demo, report) | Both | 4 of 6 STRIDE rows already have tests. |
 
 ## Repo map
 
-```
+```text
 AGENTS.md             Rules for coding agents. CLAUDE.md points here.
 CONTRIBUTING.md       Branches, local checks, and pull request review.
 core/ush_core/        Shared pure Python library, fully unit tested. Both tracks use it.

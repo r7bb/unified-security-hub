@@ -35,6 +35,8 @@ MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_SCANS", "4"))
 MAX_DEFERRALS = int(os.environ.get("MAX_DEFERRALS", "20"))
 # Longer than the Lambda timeout and shorter than the SQS visibility timeout (infra/terraform).
 RETRY_STARTING_AFTER = int(os.environ.get("RETRY_STARTING_AFTER", "120"))
+TIMEOUTS = {"sast": os.environ.get("SAST_TIMEOUT_SECONDS", "600"),
+            "pentest": os.environ.get("PENTEST_TIMEOUT_SECONDS", "1800")}
 TASKS = {
     "sast": {"taskDefinition": os.environ["SAST_TASK_DEF"], "sg": os.environ["SAST_SG"], "container": "sast"},
     "pentest": {"taskDefinition": os.environ["PENTEST_TASK_DEF"], "sg": os.environ["PENTEST_SG"],
@@ -71,6 +73,7 @@ def launch(msg: dict, scan_type: str) -> str:
         {"name": "SCAN_TYPE", "value": scan_type},
         {"name": "BUCKET", "value": BUCKET},
         {"name": "REPORT_KEY", "value": f"reports/{msg['job_id']}/{scan_type}.raw.json"},
+        {"name": "SCAN_TIMEOUT_SECONDS", "value": TIMEOUTS[scan_type]},  # the worker's own time box (D16)
     ]
     if scan_type == "sast":
         env.append({"name": "SOURCE_KEY", "value": msg["source_key"]})

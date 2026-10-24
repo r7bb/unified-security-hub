@@ -14,12 +14,15 @@ Launched by the dispatcher with ECS RunTask. One task per scan type per job.
 | `REPORT_KEY` | `reports/{job_id}/sast.raw.json` | `reports/{job_id}/pentest.raw.json` |
 | `SOURCE_KEY` | `uploads/{job_id}/source.zip` | not set |
 | `TARGET_URL` | not set | verified base URL |
+| `SCAN_TIMEOUT_SECONDS` | `600` | `1800` |
 
 Rules for every worker:
 * Runs as a non root user with a read only root filesystem. The only writable path is `/scratch` (create it in the Dockerfile owned by the image user).
 * Never executes or installs submitted code. Extract with `ush_core.safe_zip.safe_extract_or_clean`.
 * Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor.
 * Exits 0 after writing the envelope, even when the envelope carries an error.
+* Stops scanning before `SCAN_TIMEOUT_SECONDS` and writes an envelope with `error` set. The reaper stops a task that overruns it by 5 minutes and writes the error envelope itself (D16).
+* A report that arrives after its scan is `COMPLETED` or `FAILED` is ignored.
 * SAST has no internet at scan time (D4). Bake rules and binaries into the image.
 * Pentest calls `validate_target_url(TARGET_URL)` again before scanning.
 

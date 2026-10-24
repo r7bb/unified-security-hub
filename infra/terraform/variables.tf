@@ -69,3 +69,12 @@ variable "dashboard_password_param" {
   type    = string
   default = "/ush/dashboard_password"
 }
+
+# Each worker's own time box (docs/DECISIONS.md D16). The reaper stops tasks that overrun it.
+variable "scan_timeout_seconds" {
+  type = map(number)
+  default = {
+    sast    = 600
+    pentest = 1800
+  }
+}

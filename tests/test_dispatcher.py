@@ -15,6 +15,7 @@ ENV = {
     "JOBS_TABLE": "ush_jobs", "BUCKET": "ush-artifacts", "SUBNETS": "subnet-a,subnet-b",
     "MAX_CONCURRENT_SCANS": "4", "SAST_TASK_DEF": "arn:sast", "PENTEST_TASK_DEF": "arn:pentest",
     "SAST_SG": "sg-sast", "PENTEST_SG": "sg-pentest",
+    "SAST_TIMEOUT_SECONDS": "600", "PENTEST_TIMEOUT_SECONDS": "1800",
 }
 
 
@@ -190,3 +191,9 @@ def test_cap_reached_defers_without_claiming(dispatcher):
     sent = dispatcher.sqs.sent[0]
     assert json.loads(sent["MessageBody"])["deferrals"] == 1
     assert sent["DelaySeconds"] == 30
+
+
+def test_the_worker_gets_its_time_box(dispatcher):
+    dispatcher.dispatch(_message())
+    env = {e["name"]: e["value"] for e in dispatcher.ecs.calls[0]["overrides"]["containerOverrides"][0]["environment"]}
+    assert env["SCAN_TIMEOUT_SECONDS"] == "600"

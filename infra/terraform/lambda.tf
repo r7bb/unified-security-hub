@@ -23,16 +23,18 @@ resource "aws_lambda_function" "dispatcher" {
 
   environment {
     variables = {
-      CLUSTER              = aws_ecs_cluster.scans.name
-      QUEUE_URL            = aws_sqs_queue.scans.url
-      JOBS_TABLE           = aws_dynamodb_table.jobs.name
-      BUCKET               = aws_s3_bucket.artifacts.bucket
-      SUBNETS              = join(",", local.subnets)
-      MAX_CONCURRENT_SCANS = tostring(var.max_concurrent_scans)
-      SAST_TASK_DEF        = aws_ecs_task_definition.worker["sast"].arn
-      PENTEST_TASK_DEF     = aws_ecs_task_definition.worker["pentest"].arn
-      SAST_SG              = aws_security_group.sast.id
-      PENTEST_SG           = aws_security_group.pentest.id
+      CLUSTER                 = aws_ecs_cluster.scans.name
+      QUEUE_URL               = aws_sqs_queue.scans.url
+      JOBS_TABLE              = aws_dynamodb_table.jobs.name
+      BUCKET                  = aws_s3_bucket.artifacts.bucket
+      SUBNETS                 = join(",", local.subnets)
+      MAX_CONCURRENT_SCANS    = tostring(var.max_concurrent_scans)
+      SAST_TASK_DEF           = aws_ecs_task_definition.worker["sast"].arn
+      PENTEST_TASK_DEF        = aws_ecs_task_definition.worker["pentest"].arn
+      SAST_SG                 = aws_security_group.sast.id
+      PENTEST_SG              = aws_security_group.pentest.id
+      SAST_TIMEOUT_SECONDS    = tostring(var.scan_timeout_seconds["sast"])
+      PENTEST_TIMEOUT_SECONDS = tostring(var.scan_timeout_seconds["pentest"])
     }
   }
 }

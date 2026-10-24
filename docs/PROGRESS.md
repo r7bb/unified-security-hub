@@ -41,6 +41,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A9 private network
+**Done**
+* `network.tf`: our own VPC (10.20.0.0/16) in `us-east-1a` and `us-east-1b` with public subnets (ALB, API and console service) and private subnets with no internet route. The default VPC is no longer used.
+* The S3 gateway endpoint is always on (free). `enable_private_workers = true` adds ECR API, ECR Docker and Logs interface endpoints in one private subnet (about 22 USD a month if left on) and moves workers there without a public IP.
+* Worker egress is now separate rules: public mode keeps HTTPS anywhere (and HTTP for pentest); private mode allows only HTTPS to the endpoints and the S3 prefix list, plus pentest to `var.pentest_target_ports` inside the VPC (Juice Shop, D13). The dispatcher takes `ASSIGN_PUBLIC_IP` from Terraform.
+* Outputs `vpc_id` and `private_subnet_ids` for Juice Shop. Runbook has a private workers section.
+
+**Not yet verified:** on AWS. A9's check (a private SAST task cannot reach github.com but completes) and whether Learner Lab allows interface endpoints both need a deployed stack.
+
+**Next for Rohit:** A8 tracing and alarms.
+**Handoff for Allen:** host Juice Shop in `private_subnet_ids` on port 3000 (or update `pentest_target_ports`). The pentest target check still blocks private addresses; D13's VPC CIDR allowlist in `targets.py` is open and needs both of us.
+
 ### 2026-10-24, Rohit (with Claude), A13 API and console on ECS
 **Done**
 * The EC2 instance and its user data script are gone. One ECS Fargate service runs the API (8000) and console (3000) containers in one task, on its own `ush_web` cluster so it never counts against the scan cap or wakes the reaper. ECS restarts a failed task, and a deployment circuit breaker rolls back a bad image.

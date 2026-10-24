@@ -27,7 +27,8 @@ resource "aws_lambda_function" "dispatcher" {
       QUEUE_URL               = aws_sqs_queue.scans.url
       JOBS_TABLE              = aws_dynamodb_table.jobs.name
       BUCKET                  = aws_s3_bucket.artifacts.bucket
-      SUBNETS                 = join(",", local.subnets)
+      SUBNETS                 = join(",", local.worker_subnets)
+      ASSIGN_PUBLIC_IP        = var.enable_private_workers ? "DISABLED" : "ENABLED"
       MAX_CONCURRENT_SCANS    = tostring(var.max_concurrent_scans)
       SAST_TASK_DEF           = aws_ecs_task_definition.worker["sast"].arn
       PENTEST_TASK_DEF        = aws_ecs_task_definition.worker["pentest"].arn

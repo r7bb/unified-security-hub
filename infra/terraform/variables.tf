@@ -91,3 +91,26 @@ variable "scan_timeout_seconds" {
     pentest = 1800
   }
 }
+
+# Network (docs/DECISIONS.md D15)
+variable "vpc_cidr" {
+  type    = string
+  default = "10.20.0.0/16"
+}
+
+variable "azs" {
+  type    = list(string)
+  default = ["us-east-1a", "us-east-1b"]
+}
+
+variable "enable_private_workers" {
+  description = "Run scan workers in a private subnet behind ECR, Logs and S3 endpoints. The interface endpoints cost about 22 USD a month if left on, so enable it for demo and test sessions only."
+  type        = bool
+  default     = false
+}
+
+variable "pentest_target_ports" {
+  description = "Ports the pentest worker may reach inside the VPC when private (Juice Shop listens on 3000)."
+  type        = list(number)
+  default     = [80, 443, 3000]
+}

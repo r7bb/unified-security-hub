@@ -5,7 +5,7 @@
 resource "aws_security_group" "alb" {
   count  = var.enable_api ? 1 : 0
   name   = "${local.name}_alb"
-  vpc_id = data.aws_vpc.default.id
+  vpc_id = aws_vpc.main.id
   ingress {
     from_port   = 80
     to_port     = 80
@@ -23,7 +23,7 @@ resource "aws_security_group" "alb" {
 resource "aws_security_group" "api" {
   count  = var.enable_api ? 1 : 0
   name   = "${local.name}_api"
-  vpc_id = data.aws_vpc.default.id
+  vpc_id = aws_vpc.main.id
   ingress {
     from_port       = 8000
     to_port         = 8000
@@ -58,7 +58,7 @@ resource "aws_lb_target_group" "api" {
   port        = 8000
   protocol    = "HTTP"
   target_type = "ip" # Fargate tasks register by IP
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.main.id
   health_check {
     path    = "/health"
     matcher = "200"
@@ -71,7 +71,7 @@ resource "aws_lb_target_group" "web" {
   port        = 3000
   protocol    = "HTTP"
   target_type = "ip" # Fargate tasks register by IP
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.main.id
   health_check {
     path    = "/healthz"
     matcher = "200"
@@ -182,7 +182,7 @@ resource "aws_ecs_service" "web" {
   # instead of reporting success while the circuit breaker gives up.
   wait_for_steady_state = true
 
-  # Public subnets with a public IP so the task can pull from ECR without a NAT gateway (D15);
+  # Our public subnets with a public IP so the task can pull from ECR without a NAT gateway (D15);
   # the security group only accepts traffic from the ALB.
   network_configuration {
     subnets          = local.subnets

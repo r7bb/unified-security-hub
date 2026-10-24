@@ -8,13 +8,14 @@ Copy `terraform.tfvars.example` to `terraform.tfvars` for a real apply.
 |---|---|
 | `versions.tf` | Terraform and AWS provider |
 | `variables.tf` | Region, name prefix, alert email, concurrency, `enable_api` |
-| `main.tf` | Caller identity, `LabRole`, default VPC, name locals |
+| `main.tf` | Caller identity, `LabRole`, subnet and name locals |
+| `network.tf` | Our VPC, public and private subnets, S3 gateway endpoint, and the ECR and Logs endpoints behind `enable_private_workers` (D15) |
 | `storage.tf` | S3 uploads and reports, DynamoDB tables |
 | `messaging.tf` | SQS, dead-letter queue, SNS |
 | `lambda.tf` | Dispatcher and processor, zipped from `build/` |
 | `reaper.tf` | Reaper Lambda and its EventBridge rules (D16) |
 | `webhook.tf` | GitHub webhook Lambda and its ALB target (D18) |
-| `ecs.tf` | Cluster, task definitions, SAST and Pentest security groups |
+| `ecs.tf` | Cluster, task definitions, SAST and Pentest security groups and their egress rules |
 | `api.tf` | ALB and the API and console ECS service on its own cluster, created only when `enable_api` is true |
 | `outputs.tf` | Bucket, queue URL, table names, and parameter names |
 

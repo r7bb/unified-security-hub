@@ -8,13 +8,13 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D3 Lifecycle baseline.** Compare against the latest state of the same project and branch. If the branch has no history (first scan of a new PR branch), use the PR base branch, so old debt on main does not fail a fresh PR.
 
-**D4 SAST egress.** Goal: no internet for SAST tasks. Phase 1 (now): default VPC public subnets, security group allows only outbound 443 (needed for ECR, S3, Logs without NAT). Phase 2 (A9): private subnets with an S3 gateway endpoint (free) and ECR api, ECR dkr and CloudWatch Logs interface endpoints (small hourly cost, so create them only for demo sessions). GitHub code is fetched by the webhook Lambda (D18), never by workers. **Open:** confirm interface endpoints are allowed in Learner Lab.
+**D4 SAST egress.** Goal: no internet for SAST tasks. Phase 1 (now): default VPC public subnets, security group allows only outbound 443 (needed for ECR, S3, Logs without NAT). Phase 2 (A9): private subnets with an S3 gateway endpoint (free) and ECR api, ECR dkr and CloudWatch Logs interface endpoints (small hourly cost, so create them only for demo sessions). GitHub code is fetched by the webhook Lambda (D18), never by workers. **Open:** confirm interface endpoints are allowed in Learner Lab. **Replaced by D15**, built in A9.
 
 **D5 HTTP on the ALB.** Learner Lab gives us no domain, so no ACM certificate. HTTP for development; mention in the report that production uses an HTTPS listener with ACM. **Open:** try a self signed cert imported into ACM for the demo.
 
 **D6 Auth.** MVP uses one shared API key stored in SSM and sent as `X-API-Key`. Cognito is out of scope unless time allows.
 
-**D7 Worker crashes.** Workers always write an error envelope on handled failures. Crashes, OOM kills and timeouts write nothing, so the job would hang in RUNNING. **Open:** EventBridge rule on ECS Task State Change (STOPPED, exit code not 0) to a small Lambda or the processor that marks the scan FAILED (task A7).
+**D7 Worker crashes.** Workers always write an error envelope on handled failures. Crashes, OOM kills and timeouts write nothing, so the job would hang in RUNNING. **Open:** EventBridge rule on ECS Task State Change (STOPPED, exit code not 0) to a small Lambda or the processor that marks the scan FAILED (task A7). **Extended by D16.**
 
 **D8 Concurrency cap.** The dispatcher defers a job by resending it with a delay and a counter instead of failing the SQS message, so the 3 receive attempts before the DLQ are reserved for real errors.
 
@@ -28,4 +28,53 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2.
 
-**D14 Console.** The dashboard is a Next.js app in `dashboard/`, next to the API (one ECS task since D18, an EC2 instance before). The ALB sends `/api/*`, `/webhooks/*`, and `/health` to port 8000 and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.
+**D14 Console.** The dashboard is a Next.js app in `dashboard/`, next to the API (one ECS task since D18, an EC2 instance before). The ALB sends `/api/*` and `/health` to port 8000, `/webhooks/*` to the webhook Lambda (D18), and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.
+
+Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: proposed by Rohit, open until Allen agrees** (task S5). A7 to A13 build them; Allen can still change any of them.
+
+**D15 Network.** We create our own VPC (10.20.0.0/16, two AZs) instead of using the default VPC.
+
+* Public subnets hold the ALB and the API and console service. Its security group accepts traffic only from the ALB.
+* Private subnets, with no internet route, hold the SAST and pentest tasks and Juice Shop.
+* Workers reach AWS through an S3 gateway endpoint (free) plus ECR API, ECR Docker and CloudWatch Logs interface endpoints (about 22 USD per month in one AZ).
+* The endpoints exist only when `enable_private_workers = true`, during demo and test sessions. Otherwise workers keep the public subnet setup from D4 phase 1.
+* No NAT gateway (about 33 USD per month, and it would give SAST internet access).
+* Lambdas stay outside the VPC.
+* The pentest worker is private, because its only target is our private Juice Shop (D13).
+
+**D16 Every scan reaches an end state.** Per scan: `QUEUED`, `STARTING`, `RUNNING`, then `COMPLETED` or `FAILED`. Terminal states never change: every write is conditional on the scan still being `STARTING` or `RUNNING`.
+
+* Workers time box themselves with `SCAN_TIMEOUT_SECONDS` (SAST 600, pentest 1800) and write an error envelope when it runs out.
+* A reaper Lambda covers every other failure by writing the missing report as an error envelope, only if none exists:
+  * ECS `STOPPED` events for a task that left no report (crash, out of memory, failure to start, exit 0 without writing).
+  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, and jobs stuck in `FETCHING_SOURCE`. It scans the jobs table with a filter; no extra index at our size.
+* The processor stays the one writer of outcomes, alerts and PR statuses, so every failure looks the same downstream.
+* Changes C1 (`SCAN_TIMEOUT_SECONDS`) and C4 (`STARTING`, `started_at`).
+
+**D17 One task per scan.** Before calling `RunTask`, the dispatcher claims the scan with a conditional update from `QUEUED` to `STARTING`; only one delivery of a message can win. `RunTask` gets `clientToken = "{job_id}:{scan_type}"`, so a retry after a crash returns the same task. The SQS event source mapping uses `maximum_concurrency = 2`. That is not reserved concurrency: throttled SQS invocations count as receives and could push good jobs to the dead letter queue. The cap may then overshoot by one task, which is acceptable.
+
+**D18 API host independence.** The GitHub webhook becomes a Lambda that the ALB invokes for `/webhooks/*`. It checks the HMAC, downloads the PR zip into S3 under a size limit, and enqueues the job. The API and the console run as one ECS Fargate service with two containers on ports 8000 and 3000, replacing the EC2 instance, so ECS restarts a failed task. The ALB path rules from D14 stay. Scans already queued never depended on the API host.
+
+**D19 Terraform state.** The state lives in an S3 backend with `use_lockfile = true`. That's S3 native locking; the DynamoDB lock table is deprecated.
+
+* The bucket is `ush-tfstate-{account_id}`: versioned, encrypted, public access blocked.
+* `scripts/bootstrap_state.sh` creates it outside the main stack, so `make destroy` keeps it.
+* The backend block is partial, and `make init` passes the bucket name.
+* The shared demo stack lives in Rohit's Learner Lab account. Allen can run his own copy, with its own state, in his account.
+* CI keeps `init -backend=false`.
+* One Terraform root with one file per concern; no modules until something is reused.
+
+**D20 Dashboard status by polling.** The job page polls `GET /api/scans/{job_id}` every 3 s while the job is in flight, slows to 10 s after 2 minutes and 30 s after 10 minutes, and stops at `COMPLETED` or `FAILED`. It does not poll in a hidden tab and refetches on focus. The job never depends on the browser; GitHub status and SNS email cover closed tabs. No WebSockets.
+
+**D21 Tracing by job ID.** `job_id` is the correlation ID everywhere.
+
+* Every log line about a job contains its job ID, so a Logs Insights text search across the log groups traces it (no JSON logging needed).
+* Tasks carry a `job_id` tag, because `startedBy` cuts the ID at 36 characters.
+* `scripts/trace_job.sh` shows the job item, task stop reasons, S3 objects and log lines for one job.
+* Alarms (A8), all to SNS:
+  * dead letter queue not empty
+  * oldest queue message over 10 minutes
+  * Lambda errors
+  * reaper failures
+  * stuck scans found by the sweep
+  * ALB 5xx

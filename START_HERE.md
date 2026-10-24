@@ -13,7 +13,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `README.md` | Project overview, architecture, repo map, quick start | Anyone |
 | `docs/PROGRESS.md` | **The tracker.** Task list for you (A0 to A9) and Allen (B1 to B6) with acceptance checks, plus a session log of what was done and what is next | Both, every session |
 | `docs/CONTRACTS.md` | The interfaces between your track and Allen's (worker inputs, report format, tables, API). Change only together | Both |
-| `docs/DECISIONS.md` | Design choices and open questions (D1 to D14) | Both |
+| `docs/DECISIONS.md` | Design choices and open questions (D1 to D21) | Both |
 | `docs/THREAT_MODEL.md` | The STRIDE table from the slides, mapped to code and tests | Both |
 | `core/ush_core/` | Shared Python library, no AWS calls, 40 passing tests: safe zip, webhook check, fingerprints, parsers, SARIF, lifecycle, PR gate, target safety | Shared |
 | `services/api/` | FastAPI app on ECS: scans, uploads, findings, targets | Rohit |

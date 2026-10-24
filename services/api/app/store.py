@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from .config import settings
 
@@ -109,14 +110,23 @@ def list_findings(project: str, branch: str, status: str | None = None) -> list[
     return [i for i in items if status is None or i.get("status") == status]
 
 
+class FindingNotFound(Exception):
+    """No finding with this fingerprint on the project and branch."""
+
+
 def suppress_finding(project: str, branch: str, fp: str, reason: str, requester: str) -> None:
-    findings.update_item(
-        Key={"project_branch": f"{project}#{branch}", "fingerprint": fp},
-        UpdateExpression="SET #s = :s, suppressed_reason = :r, suppressed_by = :b, suppressed_at = :t",
-        ConditionExpression="attribute_exists(fingerprint)",
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues={":s": "SUPPRESSED", ":r": reason, ":b": requester, ":t": now()},
-    )
+    try:
+        findings.update_item(
+            Key={"project_branch": f"{project}#{branch}", "fingerprint": fp},
+            UpdateExpression="SET #s = :s, suppressed_reason = :r, suppressed_by = :b, suppressed_at = :t",
+            ConditionExpression="attribute_exists(fingerprint)",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":s": "SUPPRESSED", ":r": reason, ":b": requester, ":t": now()},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise FindingNotFound(fp) from exc
+        raise
 
 
 def put_target(item: dict) -> None:

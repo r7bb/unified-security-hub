@@ -4,7 +4,7 @@ Uploads and webhooks are hostile. Submitted code is analyzed, never executed.
 
 | ID | STRIDE | Threat | Mitigation in code | Test | Status |
 |---|---|---|---|---|---|
-| T1 | Spoofing | Forged webhook starts scans or fakes results | `ush_core/webhook.py`, token in SSM | `tests/test_webhook.py` | Done |
+| T1 | Spoofing | Forged webhook starts scans or fakes results; unauthenticated calls to the REST API | `ush_core/webhook.py`, token in SSM; API key compared in constant time and failing closed (`services/api/app/deps.py`) | `tests/test_webhook.py`, `tests/test_api_auth.py` | Done |
 | T2 | Tampering | Zip slip overwrites files | `ush_core/safe_zip.py` rejects absolute, `../` and symlink members; S3 versioning | `tests/test_safe_zip.py` | Done |
 | T3 | Repudiation | No record of who scanned what | requester, commit SHA, timestamps on every job; CloudWatch logs | none yet | Todo: test that every job item has requester and timestamps |
 | T4 | Information disclosure | Source or reports leak | private SSE bucket, public access block, 15 min links, uploads expire in 7 days, Gitleaks secrets dropped | `test_gitleaks_never_keeps_secret` | Partly done: add a Terraform check for the public access block |

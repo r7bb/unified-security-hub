@@ -41,6 +41,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A10 remote state
+**Done**
+* Terraform state moves to S3 (D19): `backend "s3"` with `use_lockfile = true` and encryption, bucket passed at init. `required_version` is now 1.11 or newer for S3 lock files.
+* `scripts/bootstrap_state.sh` (`make state`) creates `ush-tfstate-<account id>` once per account, versioned, encrypted, public access blocked, outside the main stack. Safe to rerun; tested under macOS bash 3.2 with a stub `aws` for a new and an existing bucket.
+* `make init` points Terraform at the bucket and runs before `plan`, `apply` and `destroy`. CI still uses `init -backend=false`.
+* Runbook explains the bucket, per account stacks, and `-migrate-state` for anyone who applied with local state.
+
+**Not yet verified:** the acceptance check (a fresh clone sees the same state, a second `plan` waits on the lock) needs Learner Lab credentials.
+
+**Next for Rohit:** `make state` then A2 once credentials are in place. Code wise, A12 webhook Lambda.
+**Handoff for Allen:** if you deploy in your own lab account, run `make state` there once first.
+
 ### 2026-10-24, Rohit (with Claude), A7 reaper
 **Done**
 * New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute schedule. When a task stops without a report (crash, out of memory, failed start, exit 0 without writing), or a scan overruns its time box, sits in `STARTING`, or its job sits in `FETCHING_SOURCE`, the reaper writes an error envelope to the report key, only if none exists (S3 `IfNoneMatch`). Overrunning tasks are stopped first.

@@ -9,11 +9,17 @@ before the session ends.
 ## Before apply
 
 1. Start the Learner Lab and confirm `aws sts get-caller-identity`.
-2. Copy `infra/terraform/terraform.tfvars.example` to
+2. The first time in this AWS account, run `make state`. It creates the
+   Terraform state bucket `ush-tfstate-<account id>` (versioned, encrypted,
+   public access blocked) outside the main stack, so `make destroy` keeps it.
+   Running it again is harmless. Every `make plan`, `apply` and `destroy` runs
+   `make init` first, which points Terraform at that bucket. Locking uses an S3
+   lock file, so two people running `plan` at once wait for each other.
+3. Copy `infra/terraform/terraform.tfvars.example` to
    `infra/terraform/terraform.tfvars`. That file is gitignored.
-3. Set `alert_email` if this session should send SNS mail. Confirm the
+4. Set `alert_email` if this session should send SNS mail. Confirm the
    subscription email after apply.
-4. `make secrets` writes the webhook secret, API key, and GitHub token to SSM
+5. `make secrets` writes the webhook secret, API key, and GitHub token to SSM
    (`/ush/webhook_secret`, `/ush/api_key`, `/ush/github_token`).
 
 ## Apply and images
@@ -43,6 +49,13 @@ docker build -f workers/pentest/Dockerfile -t ush-pentest .
 ```bash
 make destroy
 ```
+
+The state bucket survives `make destroy` on purpose. Each Learner Lab account
+is its own AWS account, so each of us has a separate bucket and a separate
+stack; the shared demo stack lives in Rohit's account (D19). A lab reset deletes
+the bucket along with everything else, which is fine because the stack is gone
+too. If you ever applied with local state, run
+`terraform -chdir=infra/terraform init -migrate-state` once after `make state`.
 
 Stop there. A NAT gateway, interface VPC endpoints, or a larger instance adds
 fixed hourly cost. Record that choice in `docs/DECISIONS.md` before adding it.

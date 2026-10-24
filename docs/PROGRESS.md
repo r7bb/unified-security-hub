@@ -10,6 +10,19 @@ Update this file at the end of every work session (human or Claude Code). Newest
 
 The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen can build and test workers locally with Docker while Rohit brings the pipeline up, then plug in.
 
+## Order of work
+
+Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARCHITECTURE.md)):
+
+1. Shared Terraform state and first deploy: A10, A2.
+2. Pipeline end to end with a fake worker: A3, A4.
+3. Every scan reaches an end state: A11, A7.
+4. Real SAST worker and the PR gate: B1, A12, A6.
+5. API and console live, with status polling: A13 (replaces A5), B4.
+6. Private network and pentest on Juice Shop: A9, B2.
+7. Monitoring, tracing, load, benchmark: A8, B5.
+8. Stretch: B6, public pentest targets.
+
 ## Track A, Rohit
 
 * [x] **A0 Scaffold.** Repo layout, core library, API, dispatcher, processor, Terraform, scripts, CI. *Check: 40 unit and threat tests pass.*
@@ -17,18 +30,22 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * [ ] **A2 First deploy, pipeline only** (`enable_api = false`). *Check: bucket, three tables, queue plus DLQ, SNS, ECR repos, ECS cluster, both Lambdas exist in Learner Lab.*
 * [ ] **A3 Processor smoke test.** Write `scripts/smoke_processor.py`: create a job item, upload a canned `sast.raw.json` envelope (reuse the Semgrep sample from `tests/test_normalize.py`), then assert findings rows, the SARIF file and job `COMPLETED`. Run it twice: second run must show zero NEW. *Check: script passes against real AWS.*
 * [ ] **A4 Fake worker end to end.** A tiny image `workers/fake/` that writes a canned envelope to `REPORT_KEY`. Push as `ush/sast:latest`, enqueue a job, watch dispatcher to Fargate to processor. *Check: job goes QUEUED, RUNNING, COMPLETED in under 60 s from submit to running container.*
-* [ ] **A5 API live** (`enable_api = true`). Push the API image, hit `/health` through the ALB, run the dashboard flow with curl: create scan, presigned upload, start, poll. *Check: curl walkthrough recorded in this log.*
+* [ ] **A5 API live** (`enable_api = true`). Becomes part of A13 if D18 is agreed. Push the API image, hit `/health` through the ALB, run the dashboard flow with curl: create scan, presigned upload, start, poll. *Check: curl walkthrough recorded in this log.*
 * [ ] **A6 GitHub PR gate.** Test repo under `r7bb`, webhook to `/webhooks/github`, token in SSM. *Check: a PR adding a seeded SQL injection gets a failing `ush/sast` status and a summary comment; a clean PR passes.*
-* [ ] **A7 Task crash handling** (DECISIONS D7). EventBridge rule on ECS task STOPPED with a non zero exit marks the scan FAILED and alerts. *Check: a worker that exits 1 without writing a report still ends the job as FAILED.*
-* [ ] **A8 Monitoring and load.** Alarms on DLQ, queue age, Lambda errors. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
-* [ ] **A9 SAST no internet egress** (D4). Private subnets, S3 gateway endpoint, ECR and Logs interface endpoints. *Check: a SAST task cannot reach github.com but still completes.*
+* [ ] **A7 Reaper** (D7, D16). New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute sweep. A task that stops without a report, a scan past its time box, a scan stuck in `STARTING` or a job stuck in `FETCHING_SOURCE` gets an error report (written only if none exists), and the processor fails the scan. Terminal states never change and late reports are ignored. *Check: a worker that exits 1 without a report, a worker that sleeps past its time box, and an image that cannot be pulled all end the job as FAILED with an alert.*
+* [ ] **A8 Monitoring, tracing and load** (D21). Job ID in every log line, a `job_id` tag on tasks, `scripts/trace_job.sh`. Alarms on DLQ, queue age, Lambda errors, reaper failures, stuck scans, ALB 5xx. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
+* [ ] **A9 Private network** (D15). Our own VPC with public and private subnets in two AZs. Workers and Juice Shop are private, with the S3 gateway endpoint and ECR API, ECR Docker and Logs interface endpoints behind `enable_private_workers`. Security groups: SAST egress to the endpoints only, pentest egress to Juice Shop and the endpoints. Confirm Learner Lab allows interface endpoints. *Check: a SAST task cannot reach github.com but still completes; the endpoints cost nothing once the flag is off.*
+* [ ] **A10 Terraform remote state** (D19). `scripts/bootstrap_state.sh` creates `ush-tfstate-{account_id}` (versioned, encrypted, public access blocked). Partial `backend "s3"` with `use_lockfile = true`; `make init` passes the bucket. Runbook updated. Do this before A2. *Check: `make plan` from a fresh clone sees the same state, and a second concurrent `plan` waits on the lock.*
+* [ ] **A11 One task per scan** (D17). Dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and the event source mapping gets `maximum_concurrency = 2`. Unit tests with a fake table and fake ECS. *Check: two deliveries of the same message start one task; a crash between `RunTask` and the update does not start a second.*
+* [ ] **A12 Webhook Lambda** (D18). ALB sends `/webhooks/*` to a Lambda that checks the HMAC, downloads the PR zip to S3 under a size limit, and enqueues. The API no longer handles webhooks. *Check: with the API service stopped, a PR still gets its `ush/sast` status.*
+* [ ] **A13 API and console on ECS** (D18). One Fargate service with the API (8000) and console (3000) containers in the public subnets, security group open to the ALB only, replacing the EC2 instance and its user data. *Check: stopping the task brings a new one up and `/health` recovers without manual steps.*
 
 ## Track B, Allen
 
-* [ ] **B1 SAST worker.** Use the course provided `sast/` scanner (see D12; Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
-* [ ] **B2 Pentest worker and target.** ZAP scan, time boxed, recheck the target with `validate_target_url` first. Host OWASP Juice Shop (EC2 or a Fargate service) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
+* [ ] **B1 SAST worker.** Use the course provided `sast/` scanner (see D12; Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
+* [ ] **B2 Pentest worker and target.** ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
-* [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. *Check: whole demo flow in a browser against the deployed API, no curl.*
+* [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
 
@@ -37,9 +54,24 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
-* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend.
+* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
+* [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-24, Rohit (with Claude), professor's review of the proposal
+**Done**
+* Wrote [ARCHITECTURE.md](ARCHITECTURE.md): answers to each review question, one merged design from both reflections, a slide 3 diagram, endpoint and NAT costs, scope order, division of work, and where the Terraform state lives.
+* Proposed decisions D15 to D21 (network, scan end states, one task per scan, API host independence, Terraform state, polling, tracing). D4 is marked as replaced by D15 and D7 as extended by D16.
+* Found two real gaps while answering:
+  * The dispatcher can start two tasks for one scan. It checks `QUEUED`, starts the task, and only then writes `RUNNING`, with no condition (A11).
+  * Nothing moves a crashed, out of memory or hung scan out of `RUNNING` (A7).
+* New tasks A10 to A13 and S5, with A7, A8, A9, B1, B2 and B4 updated. Added an order of work above.
+
+**Not yet verified:** design only, nothing built. Prices are approximate `us-east-1` list prices.
+
+**Next for Rohit:** A10 remote state, then A2. A11 needs no AWS and can go first if credentials are still missing.
+**Handoff for Allen:** please review ARCHITECTURE.md and D15 to D21 (S5). Where you disagree, say so on the PR. Your side: time boxes in B1 and B2, Juice Shop in the private subnet, and polling in B4.
 
 ### 2026-10-24, Rohit (with Claude), API key fails closed
 **Done**

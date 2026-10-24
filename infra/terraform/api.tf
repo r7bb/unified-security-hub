@@ -178,6 +178,9 @@ resource "aws_ecs_service" "web" {
   launch_type                       = "FARGATE"
   desired_count                     = var.service_desired_count
   health_check_grace_period_seconds = 60
+  # Fail the apply loudly if the task cannot start (for example `make secrets` was never run),
+  # instead of reporting success while the circuit breaker gives up.
+  wait_for_steady_state = true
 
   # Public subnets with a public IP so the task can pull from ECR without a NAT gateway (D15);
   # the security group only accepts traffic from the ALB.
@@ -204,5 +207,5 @@ resource "aws_ecs_service" "web" {
     rollback = true
   }
 
-  depends_on = [aws_lb_listener.http]
+  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.api_paths]
 }

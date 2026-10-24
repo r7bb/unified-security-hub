@@ -30,8 +30,9 @@ variable "enable_api" {
   default     = false
 }
 
-# One Fargate task with the API and console containers (D18). 0.5 vCPU and 1 GB is about 18 USD a month
-# while running; keep desired_count at 1 except for a demo.
+# One Fargate task with the API and console containers (D18). 0.5 vCPU and 1 GB plus the task's public
+# IPv4 address is about 21.50 USD a month while running (a t3.small with its IPv4 was about 15 USD);
+# keep desired_count at 1 except for a demo. Raise memory to 2048 if the console runs out.
 variable "service_cpu" {
   type    = number
   default = 512

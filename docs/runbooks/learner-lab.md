@@ -35,7 +35,9 @@ make images    # ECR images for sast, pentest, and api
 `init -backend=false` and does not apply. When `enable_api` is true, one ECS
 Fargate task runs the API on port 8000 and the Next.js console on port 3000
 (D18). ECS starts a new task if it stops. The console's secrets come from SSM
-through the task definition.
+through the task definition, so run `make secrets` before the first apply with
+`enable_api = true`; otherwise the apply waits for a task that cannot start and
+fails.
 `make secrets` must already have written `/ush/dashboard_password` and
 `/ush/session_secret`. `make images` pushes the `web` image with the others.
 

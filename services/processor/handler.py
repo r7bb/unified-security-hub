@@ -92,10 +92,15 @@ def process(bucket: str, key: str) -> None:
     job = jobs.get_item(Key={"job_id": job_id}).get("Item")
     if not job:
         raise RuntimeError(f"report for unknown job {job_id}")
-    state = job.get("scan_status", {}).get(scan_type)
+    if scan_type not in job.get("scan_status", {}):
+        log.warning("report %s names scan %r, which job %s never had; ignoring it", key, scan_type, job_id)
+        return
+    state = job["scan_status"][scan_type]
     if state in TERMINAL:
         # Duplicate S3 event, or a worker report arriving after the reaper's error report (D16).
+        # A retry after a partial failure still lets the job status catch up.
         log.info("job %s %s is already %s, ignoring this report", job_id, scan_type, state)
+        finish_job_if_done(job_id)
         return
 
     envelope = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
@@ -159,10 +164,14 @@ def finish_job_if_done(job_id: str) -> None:
 def mark_failed(job: dict, scan_type: str, error: str) -> None:
     if not finish_scan(job["job_id"], scan_type, FAILED, "errors", str(error)[:500]):
         return
-    sns.publish(TopicArn=TOPIC_ARN, Subject=f"[USH] scan failed: {job['project']}"[:100],
-                Message=f"Job {job['job_id']} {scan_type} failed: {error}")
+    # The scan is already FAILED, so a retry would skip these: neither may stop the other.
     if job.get("source") == "github" and scan_type == "sast":
-        report_failure_to_github(job, error)
+        report_failure_to_github(job)
+    try:
+        sns.publish(TopicArn=TOPIC_ARN, Subject=f"[USH] scan failed: {job['project']}"[:100],
+                    Message=f"Job {job['job_id']} {scan_type} failed: {error}")
+    except Exception:
+        log.exception("could not send the failure alert for job %s", job["job_id"])
 
 
 def report_to_github(job: dict, gate, counts: dict) -> None:
@@ -179,12 +188,15 @@ def report_to_github(job: dict, gate, counts: dict) -> None:
         log.exception("could not post GitHub status for job %s", job["job_id"])
 
 
-def report_failure_to_github(job: dict, error: str) -> None:
-    """A failed scan must not leave the PR waiting on a status that never comes."""
+def report_failure_to_github(job: dict) -> None:
+    """A failed scan must not leave the PR waiting on a status that never comes.
+
+    The status is public on the PR, so it carries no error detail (stop reasons can name images and accounts).
+    """
     try:
         link = f"{DASHBOARD_URL}/scans/{job['job_id']}" if DASHBOARD_URL else None
         github_client.post_commit_status(job["repo"], job["commit_sha"], github_token(), False,
-                                         f"scan failed: {error}", link)
+                                         "scan failed, details in the Unified Security Hub dashboard", link)
     except Exception:
         log.exception("could not post GitHub failure status for job %s", job["job_id"])
 

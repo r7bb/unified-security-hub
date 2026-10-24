@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["core"]
+pythonpath = ["core", "services/api"]
 
 [tool.ruff]
 line-length = 120

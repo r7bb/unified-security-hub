@@ -53,6 +53,11 @@ variable "github_token_param" {
 variable "api_key_param" {
   type    = string
   default = "/ush/api_key"
+
+  validation {
+    condition     = length(var.api_key_param) > 0
+    error_message = "api_key_param must name the SSM parameter; the API answers 503 without a key."
+  }
 }
 
 variable "session_secret_param" {

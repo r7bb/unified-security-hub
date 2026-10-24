@@ -16,6 +16,6 @@ def list_findings(project: str, branch: str = "main", status: str | None = None)
 def suppress(req: SuppressRequest):
     try:
         store.suppress_finding(req.project, req.branch, req.fingerprint, req.reason, req.requester)
-    except Exception as exc:
+    except store.FindingNotFound as exc:
         raise HTTPException(404, "finding not found") from exc
     return {"fingerprint": req.fingerprint, "status": "SUPPRESSED"}

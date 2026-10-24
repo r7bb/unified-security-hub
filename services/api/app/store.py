@@ -31,7 +31,7 @@ def new_job(*, project: str, branch: str, scan_types: list[str], requester: str,
         "project_branch": f"{project}#{branch}", "scan_types": scan_types,
         "requester": requester, "source": source, "status": status,
         "scan_status": {t: "QUEUED" for t in scan_types},
-        "task_arns": {}, "results": {}, "errors": {},
+        "task_arns": {}, "started_at": {}, "results": {}, "errors": {},
         "created_at": now(), "updated_at": now(),
         **{k: v for k, v in extra.items() if v is not None},
     }

@@ -69,7 +69,7 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 | `status` | `AWAITING_UPLOAD`, `FETCHING_SOURCE`, `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
 | `scan_status` | map, per scan type: `QUEUED`, `STARTING` (claimed by the dispatcher, task being started), `RUNNING`, `COMPLETED`, `FAILED` |
 | `results` | map, per scan type: `counts`, `gate_passed`, `blocking`, `sarif_key` |
-| `task_arns`, `errors` | maps per scan type |
+| `task_arns`, `started_at`, `errors` | maps per scan type; `started_at` is set when the dispatcher claims the scan |
 | `created_at`, `updated_at` | ISO 8601 UTC |
 
 **ush_findings** (key `project_branch` + `fingerprint`): current state per finding. Fields: `scan_type`, `status`, `severity`, `finding` (full Finding dict), `first_seen`, `last_seen`, `fixed_at`, `last_job_id`, and when suppressed `suppressed_reason`, `suppressed_by`, `suppressed_at`.

@@ -14,6 +14,7 @@ duplicate delivery or a retry after a crash gets the same task back from ECS.
 import json
 import logging
 import os
+from datetime import datetime, timezone
 
 import boto3
 from botocore.exceptions import ClientError
@@ -32,6 +33,8 @@ BUCKET = os.environ["BUCKET"]
 SUBNETS = os.environ["SUBNETS"].split(",")
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_SCANS", "4"))
 MAX_DEFERRALS = int(os.environ.get("MAX_DEFERRALS", "20"))
+# Longer than the Lambda timeout and shorter than the SQS visibility timeout (infra/terraform).
+RETRY_STARTING_AFTER = int(os.environ.get("RETRY_STARTING_AFTER", "120"))
 TASKS = {
     "sast": {"taskDefinition": os.environ["SAST_TASK_DEF"], "sg": os.environ["SAST_SG"], "container": "sast"},
     "pentest": {"taskDefinition": os.environ["PENTEST_TASK_DEF"], "sg": os.environ["PENTEST_SG"],
@@ -39,6 +42,10 @@ TASKS = {
 }
 
 jobs = ddb.Table(JOBS_TABLE)
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def running_tasks() -> int:
@@ -97,27 +104,45 @@ def _conditional_update(**kwargs) -> bool:
         raise
 
 
-def claim(job_id: str, scan_type: str) -> None:
-    """QUEUED -> STARTING. Losing the race is fine: the winner's RunTask uses the same clientToken."""
-    _conditional_update(
+def claim(job_id: str, scan_type: str) -> bool:
+    """QUEUED -> STARTING. Only the delivery that wins goes on to RunTask."""
+    return _conditional_update(
         Key={"job_id": job_id},
-        UpdateExpression="SET scan_status.#t = :s",
+        UpdateExpression="SET scan_status.#t = :s, started_at.#t = :now",
         ConditionExpression="scan_status.#t = :q",
         ExpressionAttributeNames={"#t": scan_type},
-        ExpressionAttributeValues={":s": "STARTING", ":q": "QUEUED"},
+        ExpressionAttributeValues={":s": "STARTING", ":q": "QUEUED", ":now": now().isoformat()},
     )
 
 
 def mark_running(job_id: str, scan_type: str, arn: str) -> None:
-    """STARTING -> RUNNING with the task ARN. Skipped if a duplicate delivery or the processor got there first."""
-    if not _conditional_update(
+    """STARTING -> RUNNING with the task ARN, unless the processor or the reaper already finished the scan."""
+    if _conditional_update(
         Key={"job_id": job_id},
         UpdateExpression="SET scan_status.#t = :r, task_arns.#t = :a, #s = :r",
         ConditionExpression="scan_status.#t = :st",
         ExpressionAttributeNames={"#t": scan_type, "#s": "status"},
         ExpressionAttributeValues={":r": "RUNNING", ":a": arn, ":st": "STARTING"},
     ):
-        log.info("job %s %s already moved past STARTING, leaving it", job_id, scan_type)
+        return
+    job = jobs.get_item(Key={"job_id": job_id}).get("Item", {})
+    state, saved_arn = job.get("scan_status", {}).get(scan_type), job.get("task_arns", {}).get(scan_type)
+    if state in ("RUNNING", "COMPLETED", "FAILED") and saved_arn in (None, arn):
+        log.info("job %s %s is already %s, leaving it", job_id, scan_type, state)
+    else:
+        log.warning("job %s %s is %s with task %s, but RunTask returned %s", job_id, scan_type, state, saved_arn, arn)
+
+
+def stale(job: dict, scan_type: str) -> bool:
+    """A STARTING scan older than any dispatcher run: its claimer died between the claim and saving the task."""
+    started = job.get("started_at", {}).get(scan_type)
+    return not started or (now() - datetime.fromisoformat(started)).total_seconds() > RETRY_STARTING_AFTER
+
+
+def start(msg: dict, scan_type: str) -> None:
+    arn = launch(msg, scan_type)
+    mark_running(msg["job_id"], scan_type, arn)
+    log.info("launched %s for job %s: %s", scan_type, msg["job_id"], arn)
 
 
 def dispatch(msg: dict) -> None:
@@ -125,21 +150,23 @@ def dispatch(msg: dict) -> None:
     if not job:
         raise RuntimeError(f"unknown job {msg['job_id']}")
     states = job.get("scan_status", {})
-    # STARTING means an earlier delivery claimed the scan; RunTask with the same token returns its task.
-    pending = [t for t in msg["scan_types"] if states.get(t) in ("QUEUED", "STARTING")]
-    if not pending:
+    new = [t for t in msg["scan_types"] if states.get(t) == "QUEUED"]
+    # A fresh STARTING scan belongs to an invocation that is still running; leave it alone.
+    retries = [t for t in msg["scan_types"] if states.get(t) == "STARTING" and stale(job, t)]
+    if not new and not retries:
         log.info("job %s has nothing pending, skipping duplicate delivery", msg["job_id"])
         return
-    new = [t for t in pending if states.get(t) == "QUEUED"]
+    # Retries reuse the same clientToken, so ECS returns the task the dead invocation started.
+    for scan_type in retries:
+        start(msg, scan_type)
     if new and running_tasks() + len(new) > MAX_CONCURRENT:
         defer(msg)
         return
-    for scan_type in pending:
-        if states.get(scan_type) == "QUEUED":
-            claim(msg["job_id"], scan_type)
-        arn = launch(msg, scan_type)
-        mark_running(msg["job_id"], scan_type, arn)
-        log.info("launched %s for job %s: %s", scan_type, msg["job_id"], arn)
+    for scan_type in new:
+        if claim(msg["job_id"], scan_type):
+            start(msg, scan_type)
+        else:
+            log.info("job %s %s was claimed by another delivery", msg["job_id"], scan_type)
 
 
 def handler(event, context):

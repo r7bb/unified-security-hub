@@ -209,3 +209,9 @@ def test_tasks_get_a_public_ip_only_outside_the_private_subnets(dispatcher, monk
                                    "task_arns": {}, "started_at": {}})
     dispatcher.dispatch(_message())
     assert dispatcher.ecs.calls[1]["networkConfiguration"]["awsvpcConfiguration"]["assignPublicIp"] == "DISABLED"
+
+
+def test_tasks_are_tagged_with_their_job_for_tracing(dispatcher):
+    dispatcher.dispatch(_message())
+    tags = {t["key"]: t["value"] for t in dispatcher.ecs.calls[0]["tags"]}
+    assert tags == {"job_id": JOB_ID, "scan_type": "sast"}

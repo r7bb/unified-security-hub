@@ -41,6 +41,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A8 tracing and alarms
+**Done**
+* `scripts/trace_job.sh <job id> [hours]`: job item, ECS tasks (stop code, reason, exit code), S3 objects, and a Logs Insights query for the job ID across the webhook, dispatcher, worker, reaper, processor and API log groups. Validates the ID as a UUID before using it in the query. Tested under macOS bash 3.2 with a stub `aws`, which caught `GROUPS` being a reserved bash variable.
+* Scan tasks are tagged `job_id` and `scan_type`, since `startedBy` cuts the ID.
+* `monitoring.tf`: Lambda log groups with 14 day retention, alarms on errors in each Lambda, queue messages older than 10 minutes, reaper failures and stuck scans (metric filters on the reaper log), and ALB 5xx. The dead letter queue alarm already existed.
+* Simplification from D21: no JSON logging. Every log line about a job already contains its UUID, so a text search across log groups traces it.
+
+**Not yet verified:** on AWS. The load test half of A8 (burst of 20 scans, p95, no lost jobs) is still open and needs A5.
+
+**Next for Rohit:** Learner Lab credentials, then `make state`, A2 and the AWS checks for A7, A9 to A13.
+**Handoff for Allen:** none.
+
 ### 2026-10-24, Rohit (with Claude), A9 private network
 **Done**
 * `network.tf`: our own VPC (10.20.0.0/16) in `us-east-1a` and `us-east-1b` with public subnets (ALB, API and console service) and private subnets with no internet route. The default VPC is no longer used.

@@ -17,6 +17,7 @@ Copy `terraform.tfvars.example` to `terraform.tfvars` for a real apply.
 | `webhook.tf` | GitHub webhook Lambda and its ALB target (D18) |
 | `ecs.tf` | Cluster, task definitions, SAST and Pentest security groups and their egress rules |
 | `api.tf` | ALB and the API and console ECS service on its own cluster, created only when `enable_api` is true |
+| `monitoring.tf` | Lambda log groups (14 days), alarms on Lambda errors, queue age, reaper failures, stuck scans and ALB 5xx (D21) |
 | `outputs.tf` | Bucket, queue URL, table names, and parameter names |
 
 Lambda zips must exist before plan or apply. `make plan` and `make apply` run

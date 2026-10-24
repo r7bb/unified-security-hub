@@ -54,3 +54,13 @@ variable "api_key_param" {
   type    = string
   default = "/ush/api_key"
 }
+
+variable "session_secret_param" {
+  type    = string
+  default = "/ush/session_secret"
+}
+
+variable "dashboard_password_param" {
+  type    = string
+  default = "/ush/dashboard_password"
+}

@@ -4,6 +4,8 @@ Source code and API security in one cloud platform. CS 6620 Cloud Computing, Gro
 
 **Team:** Rohit Biju (Track A, platform and pipeline) and Allen Febi Mariaantony Alphonsa (Track B, scanners and dashboard).
 
+Coding agents follow [AGENTS.md](AGENTS.md). Branches, checks, and review rules are in [CONTRIBUTING.md](CONTRIBUTING.md). Learner Lab deploy steps are in [docs/runbooks/learner-lab.md](docs/runbooks/learner-lab.md).
+
 A pull request webhook, a dashboard zip upload, or a registered API URL starts a scan. The job goes through SQS to a dispatcher Lambda, which launches isolated Fargate workers (SAST and Pentest). Workers write raw reports to S3. A processor Lambda converts them to SARIF, fingerprints every finding, compares with the last scan, fails the PR only for new high severity findings, and emails alerts through SNS. One dashboard shows findings, history and trends.
 
 ```text
@@ -22,12 +24,14 @@ The live tracker with checkboxes and the session log is **[docs/PROGRESS.md](doc
 | Track | Owner | Status |
 | --- | --- | --- |
 | A. Platform and pipeline (Terraform, API, queue, dispatcher, processor, PR gate, alerts) | Rohit | Code scaffolded and core library tested. Not deployed yet. |
-| B. Scanners and dashboard (SAST and Pentest images, dashboard UI, benchmark, correlation) | Allen | Worker stubs and contracts ready. Not started. |
+| B. Scanners and dashboard (SAST and Pentest images, dashboard UI, benchmark, correlation) | Allen | Console shell is in `dashboard/`. Workers are still stubs. |
 | Shared (threat tests, demo, report) | Both | 4 of 6 STRIDE rows already have tests. |
 
 ## Repo map
 
 ```text
+AGENTS.md             Rules for coding agents. CLAUDE.md points here.
+CONTRIBUTING.md       Branches, local checks, and pull request review.
 core/ush_core/        Shared pure Python library, fully unit tested. Both tracks use it.
   safe_zip.py           zip slip and zip bomb protection
   webhook.py            GitHub HMAC SHA256 verification
@@ -41,13 +45,13 @@ services/dispatcher/  Lambda: SQS to ECS RunTask with a concurrency cap         
 services/processor/   Lambda: S3 report to SARIF, lifecycle, gate, GitHub, SNS        [Rohit]
 workers/sast/         SAST Fargate image (stub)                                        [Allen]
 workers/pentest/      Pentest Fargate image (stub)                                     [Allen]
-dashboard/            Dashboard UI (not started)                                       [Allen]
+dashboard/            Next.js console. Server calls C6 through /bff.              [Allen]
 benchmark/            Seeded test repo and Juice Shop runs (not started)               [Allen]
 infra/terraform/      Whole stack as code, Learner Lab friendly                        [Rohit]
 scripts/              build_lambdas, push_images, create_secrets
 tests/                Unit and threat tests for ush_core
-docs/                 PROGRESS, CONTRACTS, DECISIONS, THREAT_MODEL
-CLAUDE.md             Instructions for Claude Code
+docs/                 PROGRESS, CONTRACTS, DECISIONS, THREAT_MODEL, runbooks
+CLAUDE.md             Loads AGENTS.md for Claude Code
 ```
 
 ## Quick start

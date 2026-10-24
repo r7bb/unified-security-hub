@@ -73,6 +73,19 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 **Next for Rohit:** A10 remote state, then A2. A11 needs no AWS and can go first if credentials are still missing.
 **Handoff for Allen:** please review ARCHITECTURE.md and D15 to D21 (S5). Where you disagree, say so on the PR. Your side: time boxes in B1 and B2, Juice Shop in the private subnet, and polling in B4.
 
+### 2026-10-24, Rohit (with Claude), API key fails closed
+**Done**
+* `require_api_key` compares `X-API-Key` with `hmac.compare_digest` and fails closed: 503 when no key is configured, 401 for a missing or wrong key. Before this, an unset `API_KEY_PARAM` let every `/api` call through.
+* Local runs can set `API_KEY` instead of `API_KEY_PARAM`; compose passes it to the api service as well as the console. SSM wins when both are set.
+* `findings.suppress` returns 404 only when the finding does not exist. Other DynamoDB errors are no longer reported as "finding not found".
+* New tests: `tests/test_api_auth.py` (key check plus a route table test that every `/api/*` route needs the key, `/health` and the webhook do not) and `tests/test_api_findings.py`. 57 tests pass. `fastapi` is now a dev requirement so CI can import the app.
+* CONTRACTS C6 and THREAT_MODEL T1 updated.
+
+**Not yet verified:** against a deployed API (A5).
+
+**Next for Rohit:** A2 once Learner Lab credentials are in place.
+**Handoff for Allen:** contract note in C6: with no key configured the API now answers 503, so a local console run needs the same `API_KEY` exported for both containers (compose already passes it). The console hardening items from the PR #2 review are still open.
+
 ### 2026-10-24, Rohit (with Claude), review of PR #2
 **Done**
 * Merged `main` into PR #2 twice to resolve conflicts with #1 and #3. The console decision is now D14, and `push_images.sh` keeps the bash 3.2 safe lookup and adds `web`.

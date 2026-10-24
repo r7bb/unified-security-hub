@@ -41,6 +41,18 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A11 one task per scan
+**Done**
+* The dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and moves `STARTING` to `RUNNING` only if nobody else did. A redelivered message for a `STARTING` scan calls `RunTask` again with the same token and gets the same task back.
+* `tests/test_dispatcher.py` (moto DynamoDB and a fake ECS that honours `clientToken`): two concurrent deliveries and a crash between `RunTask` and the update each start one task. Both failed before the fix. `tests/lambdas.py` loads any `services/*/handler.py` for tests.
+* `maximum_concurrency = 2` was already on the event source mapping.
+* C4 has the new `STARTING` state. moto 5.2.4 (Apache 2.0) is a new dev dependency.
+
+**Not yet verified:** against real SQS and ECS (needs A2). ECS honours `clientToken` per AWS's idempotency rules; the fake assumes the same token returns the same task.
+
+**Next for Rohit:** A7 reaper, stacked on this branch.
+**Handoff for Allen:** the dashboard may now see `STARTING` in `scan_status`; show it like `QUEUED`.
+
 ### 2026-10-24, Rohit (with Claude), API key fails closed
 **Done**
 * `require_api_key` compares `X-API-Key` with `hmac.compare_digest` and fails closed: 503 when no key is configured, 401 for a missing or wrong key. Before this, an unset `API_KEY_PARAM` let every `/api` call through.

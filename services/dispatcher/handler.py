@@ -5,6 +5,10 @@ Message shape: docs/CONTRACTS.md (C2).
 When the cap is reached the job is not failed. It is re-sent with a delay and a
 deferral counter, so SQS receive attempts (and the dead letter queue after 3)
 stay reserved for real errors such as RunTask API failures.
+
+Each scan starts at most one task (docs/DECISIONS.md D17). A scan is claimed
+QUEUED -> STARTING before RunTask, and RunTask gets a clientToken per scan, so a
+duplicate delivery or a retry after a crash gets the same task back from ECS.
 """
 
 import json
@@ -12,6 +16,7 @@ import logging
 import os
 
 import boto3
+from botocore.exceptions import ClientError
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -70,6 +75,7 @@ def launch(msg: dict, scan_type: str) -> str:
         launchType="FARGATE",
         taskDefinition=cfg["taskDefinition"],
         count=1,
+        clientToken=f"{msg['job_id']}:{scan_type}",
         startedBy=f"ush-{msg['job_id']}"[:36],
         networkConfiguration={"awsvpcConfiguration": {
             "subnets": SUBNETS, "securityGroups": [cfg["sg"]], "assignPublicIp": "ENABLED"}},
@@ -80,25 +86,59 @@ def launch(msg: dict, scan_type: str) -> str:
     return resp["tasks"][0]["taskArn"]
 
 
+def _conditional_update(**kwargs) -> bool:
+    """Run a conditional update. False means another writer moved the scan first."""
+    try:
+        jobs.update_item(**kwargs)
+        return True
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False
+        raise
+
+
+def claim(job_id: str, scan_type: str) -> None:
+    """QUEUED -> STARTING. Losing the race is fine: the winner's RunTask uses the same clientToken."""
+    _conditional_update(
+        Key={"job_id": job_id},
+        UpdateExpression="SET scan_status.#t = :s",
+        ConditionExpression="scan_status.#t = :q",
+        ExpressionAttributeNames={"#t": scan_type},
+        ExpressionAttributeValues={":s": "STARTING", ":q": "QUEUED"},
+    )
+
+
+def mark_running(job_id: str, scan_type: str, arn: str) -> None:
+    """STARTING -> RUNNING with the task ARN. Skipped if a duplicate delivery or the processor got there first."""
+    if not _conditional_update(
+        Key={"job_id": job_id},
+        UpdateExpression="SET scan_status.#t = :r, task_arns.#t = :a, #s = :r",
+        ConditionExpression="scan_status.#t = :st",
+        ExpressionAttributeNames={"#t": scan_type, "#s": "status"},
+        ExpressionAttributeValues={":r": "RUNNING", ":a": arn, ":st": "STARTING"},
+    ):
+        log.info("job %s %s already moved past STARTING, leaving it", job_id, scan_type)
+
+
 def dispatch(msg: dict) -> None:
     job = jobs.get_item(Key={"job_id": msg["job_id"]}).get("Item")
     if not job:
         raise RuntimeError(f"unknown job {msg['job_id']}")
-    pending = [t for t in msg["scan_types"] if job.get("scan_status", {}).get(t) == "QUEUED"]
+    states = job.get("scan_status", {})
+    # STARTING means an earlier delivery claimed the scan; RunTask with the same token returns its task.
+    pending = [t for t in msg["scan_types"] if states.get(t) in ("QUEUED", "STARTING")]
     if not pending:
         log.info("job %s has nothing pending, skipping duplicate delivery", msg["job_id"])
         return
-    if running_tasks() + len(pending) > MAX_CONCURRENT:
+    new = [t for t in pending if states.get(t) == "QUEUED"]
+    if new and running_tasks() + len(new) > MAX_CONCURRENT:
         defer(msg)
         return
     for scan_type in pending:
+        if states.get(scan_type) == "QUEUED":
+            claim(msg["job_id"], scan_type)
         arn = launch(msg, scan_type)
-        jobs.update_item(
-            Key={"job_id": msg["job_id"]},
-            UpdateExpression="SET scan_status.#t = :r, task_arns.#t = :a, #s = :r",
-            ExpressionAttributeNames={"#t": scan_type, "#s": "status"},
-            ExpressionAttributeValues={":r": "RUNNING", ":a": arn},
-        )
+        mark_running(msg["job_id"], scan_type, arn)
         log.info("launched %s for job %s: %s", scan_type, msg["job_id"], arn)
 
 

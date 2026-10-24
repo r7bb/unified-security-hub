@@ -67,7 +67,7 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 | `source` | `github` or `dashboard` |
 | `requester`, `commit_sha`, `repo`, `pr_number` | audit trail and PR status target |
 | `status` | `AWAITING_UPLOAD`, `FETCHING_SOURCE`, `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
-| `scan_status` | map, per scan type: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
+| `scan_status` | map, per scan type: `QUEUED`, `STARTING` (claimed by the dispatcher, task being started), `RUNNING`, `COMPLETED`, `FAILED` |
 | `results` | map, per scan type: `counts`, `gate_passed`, `blocking`, `sarif_key` |
 | `task_arns`, `errors` | maps per scan type |
 | `created_at`, `updated_at` | ISO 8601 UTC |

@@ -78,14 +78,18 @@ resource "aws_vpc_security_group_egress_rule" "pentest_http_anywhere" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
+# Only the private subnets, so ZAP can never be pointed at our own ALB or API in the public subnets.
 resource "aws_vpc_security_group_egress_rule" "pentest_targets_in_vpc" {
-  for_each          = var.enable_private_workers ? toset([for p in var.pentest_target_ports : tostring(p)]) : toset([])
+  for_each = var.enable_private_workers ? {
+    for pair in setproduct(var.pentest_target_ports, range(length(var.azs))) :
+    "${pair[0]}_${pair[1]}" => { port = pair[0], cidr = aws_subnet.private[pair[1]].cidr_block }
+  } : {}
   security_group_id = aws_security_group.pentest.id
-  description       = "Targets inside our VPC (Juice Shop)"
+  description       = "Targets in our private subnets (Juice Shop)"
   ip_protocol       = "tcp"
-  from_port         = tonumber(each.key)
-  to_port           = tonumber(each.key)
-  cidr_ipv4         = var.vpc_cidr
+  from_port         = each.value.port
+  to_port           = each.value.port
+  cidr_ipv4         = each.value.cidr
 }
 
 locals {

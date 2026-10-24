@@ -58,8 +58,13 @@ on for the session that needs it and `make destroy` afterwards. The S3 gateway
 endpoint is free and always present. If Learner Lab refuses to create an
 interface endpoint, set the flag back to false; everything else still works.
 
-To check it: run a SAST scan with the flag on, then confirm from the task logs
-that `github.com` is unreachable while the scan still completes.
+To check it: in the VPC console the `ush_private` route table has no
+`0.0.0.0/0` route, and a SAST scan with the flag on still completes (its image
+pull, logs and report all go through the endpoints). The S3 endpoint only
+allows our artifacts bucket and ECR's layer bucket.
+
+A private pentest still needs D13 settled: `validate_target_url` blocks private
+addresses, so it has no valid target until the VPC allowlist lands with tests.
 
 ## After the session
 

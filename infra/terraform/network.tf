@@ -19,7 +19,7 @@ resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   availability_zone       = var.azs[count.index]
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
-  map_public_ip_on_launch = true
+  map_public_ip_on_launch = false # Fargate sets assignPublicIp per task
   tags                    = { Name = "${local.name}_public_${count.index}" }
 }
 
@@ -58,25 +58,48 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# Free. Workers write reports and ECR serves image layers through S3.
+# Free. Workers write reports and ECR serves image layers through S3. The policy keeps a compromised worker
+# from copying data to any other bucket through the endpoint: only our bucket, plus read access to ECR's
+# layer bucket, which image pulls need.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = aws_vpc.main.id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
   route_table_ids   = [aws_route_table.private.id, aws_route_table.public.id]
-  tags              = { Name = "${local.name}_s3" }
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "OurBucket"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [aws_s3_bucket.artifacts.arn, "${aws_s3_bucket.artifacts.arn}/*"]
+      },
+      {
+        Sid       = "EcrImageLayers"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::prod-${var.region}-starport-layer-bucket/*"
+      },
+    ]
+  })
+  tags = { Name = "${local.name}_s3" }
 }
 
 resource "aws_security_group" "endpoints" {
   count       = var.enable_private_workers ? 1 : 0
   name        = "${local.name}_endpoints"
-  description = "Interface endpoints: HTTPS from the scan workers only"
+  description = "Interface endpoints: HTTPS from inside the VPC"
   vpc_id      = aws_vpc.main.id
+  # The whole VPC, not just the workers: private DNS sends every task's ECR and Logs calls here, including
+  # the API and console task in the public subnets. IAM still decides what each caller may do.
   ingress {
-    from_port       = 443
-    to_port         = 443
-    protocol        = "tcp"
-    security_groups = [aws_security_group.sast.id, aws_security_group.pentest.id]
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 }
 

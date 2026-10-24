@@ -110,7 +110,7 @@ variable "enable_private_workers" {
 }
 
 variable "pentest_target_ports" {
-  description = "Ports the pentest worker may reach inside the VPC when private (Juice Shop listens on 3000)."
+  description = "Ports the pentest worker may reach in the private subnets when private (Juice Shop listens on 3000)."
   type        = list(number)
-  default     = [80, 443, 3000]
+  default     = [3000]
 }

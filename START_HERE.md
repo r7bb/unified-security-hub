@@ -40,7 +40,7 @@ Install these if you do not have them (check with the command on the right):
 | Docker Desktop | `docker --version` |
 | Terraform | `terraform -version` |
 | AWS CLI v2 | `aws --version` |
-| Claude Code | `claude --version` (install guide: https://docs.claude.com/en/docs/claude-code/overview) |
+| Claude Code | `claude --version` (install guide: <https://docs.claude.com/en/docs/claude-code/overview>) |
 
 Then log in to GitHub once:
 
@@ -50,13 +50,15 @@ gh auth login        # choose GitHub.com, HTTPS, log in with browser
 
 ## Part 3. Create the repo (Rohit)
 
-**Step 1. Unzip and enter the folder**
+### Step 1. Unzip and enter the folder
+
 ```bash
 unzip unified-security-hub.zip
 cd unified-security-hub
 ```
 
-**Step 2. Check the tests pass on your machine**
+### Step 2. Check the tests pass on your machine
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
@@ -64,35 +66,44 @@ pip install -r requirements-dev.txt
 make test                          # expect 40 passed
 ```
 
-**Step 3. Make the first commit**
+### Step 3. Make the first commit
+
 ```bash
 git init -b main
 git add .
 git commit -m "A0: project scaffold"
 ```
 
-**Step 4. Create the GitHub repo and push**
+### Step 4. Create the GitHub repo and push
+
 ```bash
 gh repo create r7bb/unified-security-hub --private --source . --push
 ```
+
 (Or on github.com: New repository, name `unified-security-hub`, private, no README. Then run the `git remote add origin ...` and `git push -u origin main` lines GitHub shows you.)
 
-**Step 5. Add Allen**
+### Step 5. Add Allen
+
 ```bash
 gh repo edit r7bb/unified-security-hub --add-collaborator all3n2601
 ```
+
 If that flag is not available in your gh version:
+
 ```bash
 gh api -X PUT repos/r7bb/unified-security-hub/collaborators/all3n2601 -f permission=push
 ```
+
 Allen gets an email invite and must accept it.
 
 **Step 6. Look at the Actions tab on GitHub.** CI runs on the first push. The Terraform job may fail on formatting or validation. That is expected and is exactly what task A1 fixes.
 
-**Step 7. Start Claude Code in the repo folder**
+### Step 7. Start Claude Code in the repo folder
+
 ```bash
 claude
 ```
+
 First prompt:
 > I'm Rohit. Read AGENTS.md and docs/PROGRESS.md, then start task A1.
 
@@ -113,6 +124,7 @@ pip install -r requirements-dev.txt
 make test
 claude
 ```
+
 First prompt:
 > I'm Allen. Read AGENTS.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 

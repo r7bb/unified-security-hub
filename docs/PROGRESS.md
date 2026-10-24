@@ -41,11 +41,23 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), warnings cleared
+
+#### Done
+
+* pytest: the 404 warnings were all botocore's own `datetime.utcnow()`; that one is filtered and every other warning is now an error. That surfaced three unclosed files in tests, now fixed.
+* markdownlint: 0 across 35 files. `.markdownlint.jsonc` turns off line length (docs use one line per paragraph) and allows repeated headings under different parents. Log entries use `#### Done` headings, START_HERE steps are real headings, and the rest were blank line and fence fixes.
+* Pyright: 0 errors with `[tool.pyright]` in `pyproject.toml` (venv and import roots, so VS Code resolves imports). boto3 resources are annotated `Any` because boto3 ships no types; test fixtures and one old `**dict` fixture are typed.
+* ruff, `terraform validate`, dashboard ESLint and typecheck: clean. shellcheck is not installed here, so shell scripts only had `bash -n` and stub runs.
+
 ### 2026-10-24, Rohit (with Claude), A8 tracing and alarms
-**Done**
+
+#### Done
+
 * `scripts/trace_job.sh <job id> [hours]`: job item, ECS tasks (stop code, reason, exit code), S3 objects, and a Logs Insights query for the job ID across the webhook, dispatcher, worker, reaper, processor and API log groups. Validates the ID as a UUID before using it in the query. Tested under macOS bash 3.2 with a stub `aws`, which caught `GROUPS` being a reserved bash variable.
 * Scan tasks are tagged `job_id` and `scan_type`, since `startedBy` cuts the ID.
 * `monitoring.tf`: Lambda log groups with 14 day retention, alarms on errors in each Lambda, queue messages older than 10 minutes, reaper failures and stuck scans (metric filters on the reaper log), and ALB 5xx. The dead letter queue alarm already existed.
+* Review fixes: the trace script checks the job ID as a whole string (a newline could slip past `grep`), bounds HOURS to 1 to 336, exits cleanly before any log group exists, finds the bucket only when it needs it, and prints one line per log event; the Lambdas are created after their log groups.
 * Simplification from D21: no JSON logging. Every log line about a job already contains its UUID, so a text search across log groups traces it.
 
 **Not yet verified:** on AWS. The load test half of A8 (burst of 20 scans, p95, no lost jobs) is still open and needs A5.
@@ -54,7 +66,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** none.
 
 ### 2026-10-24, Rohit (with Claude), A9 private network
-**Done**
+
+#### Done
+
 * `network.tf`: our own VPC (10.20.0.0/16) in `us-east-1a` and `us-east-1b` with public subnets (ALB, API and console service) and private subnets with no internet route. The default VPC is no longer used.
 * The S3 gateway endpoint is always on (free). `enable_private_workers = true` adds ECR API, ECR Docker and Logs interface endpoints in one private subnet (about 22 USD a month if left on) and moves workers there without a public IP.
 * Worker egress is now separate rules: public mode keeps HTTPS anywhere (and HTTP for pentest); private mode allows only HTTPS to the endpoints and the S3 prefix list, plus pentest to `var.pentest_target_ports` (3000) in the private subnets only (Juice Shop, D13). The dispatcher takes `ASSIGN_PUBLIC_IP` from Terraform.
@@ -67,7 +81,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** host Juice Shop in `private_subnet_ids` on port 3000 (or update `pentest_target_ports`). ZAP must not try to download add-on updates at start, since the private subnet has no internet. The pentest target check still blocks private addresses; D13's VPC CIDR allowlist in `targets.py` is open and needs both of us.
 
 ### 2026-10-24, Rohit (with Claude), A13 API and console on ECS
-**Done**
+
+#### Done
+
 * The EC2 instance and its user data script are gone. One ECS Fargate service runs the API (8000) and console (3000) containers in one task, on its own `ush_web` cluster so it never counts against the scan cap or wakes the reaper. ECS restarts a failed task, and a deployment circuit breaker rolls back a bad image.
 * The console's `API_KEY`, `DASHBOARD_PASSWORD` and `SESSION_SECRET` come from SSM through the task definition's `secrets`, so no value is in Terraform or a shell script (the `$$` bug from PR #2 cannot recur). The console reaches the API on `localhost:8000` inside the task.
 * Target groups use `target_type = "ip"`. The task runs in the default VPC's public subnets with a public IP so it can pull from ECR without a NAT; its security group still accepts only the ALB.
@@ -79,7 +95,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** the console now runs in an ECS task beside the API; nothing changes in `dashboard/`.
 
 ### 2026-10-24, Rohit (with Claude), A12 webhook Lambda
-**Done**
+
+#### Done
+
 * New `services/webhook/` Lambda behind the ALB at `/webhooks/*` (D18). It checks the HMAC on the raw body (base64 bodies too), creates the job, answers 202, and fetches the PR zip in an async call to itself. A failed fetch writes an error report, so the PR gets a failing status; before, the job was marked FAILED and the PR waited forever. `QUEUED` is only set from `FETCHING_SOURCE`, so a job the reaper failed stays failed.
 * The API no longer serves `/webhooks/github` and no longer holds the webhook secret or GitHub token. Job items and queue messages come from `ush_core.jobs` (`new_job_item`, `scan_message`) in both places.
 * Terraform `webhook.tf`: the Lambda, a Lambda target group, permission and a priority 5 listener rule (ALB parts only when `enable_api`). Async retries are off; the fetch reports its own failures.
@@ -91,7 +109,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** none; the console never called the webhook.
 
 ### 2026-10-24, Rohit (with Claude), A10 remote state
-**Done**
+
+#### Done
+
 * Terraform state moves to S3 (D19): `backend "s3"` with `use_lockfile = true` and encryption, bucket passed at init. `required_version` is now 1.11 or newer for S3 lock files.
 * `scripts/bootstrap_state.sh` (`make state`) creates `ush-tfstate-<account id>` once per account, versioned, encrypted, public access blocked, outside the main stack. Safe to rerun; tested under macOS bash 3.2 with a stub `aws` for a new and an existing bucket.
 * `make init` points Terraform at the bucket and runs before `plan`, `apply` and `destroy`. CI still uses `init -backend=false`.
@@ -103,7 +123,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** if you deploy in your own lab account, run `make state` there once first.
 
 ### 2026-10-24, Rohit (with Claude), A7 reaper
-**Done**
+
+#### Done
+
 * New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute schedule. When a task stops without a report (crash, out of memory, failed start, exit 0 without writing), or a scan overruns its time box, sits in `STARTING`, or its job sits in `FETCHING_SOURCE`, the reaper writes an error envelope to the report key, only if none exists (S3 `IfNoneMatch`). Overrunning tasks are stopped first.
 * The processor stays the only writer of scan outcomes. `COMPLETED` and `FAILED` are final (conditional writes), late reports are ignored, and a failed PR scan now sets a failing GitHub status instead of leaving the PR waiting.
 * `core/ush_core/jobs.py` holds the state rules (terminal states, job outcome, stop reasons, overdue scans) with plain unit tests. The dispatcher passes `SCAN_TIMEOUT_SECONDS` to each worker from `var.scan_timeout_seconds`.
@@ -119,7 +141,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** workers must honour `SCAN_TIMEOUT_SECONDS` (C1): stop, write an envelope with `error`, exit 0. Without it the reaper still ends the scan, 5 minutes later and with a less useful message. Write the report with `IfNoneMatch="*"` too, so a worker never overwrites the reaper's error report.
 
 ### 2026-10-24, Rohit (with Claude), A11 one task per scan
-**Done**
+
+#### Done
+
 * The dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` (recording `started_at`) and only the delivery that wins calls `RunTask`. A delivery that loses the claim, or finds a fresh `STARTING` scan, leaves it to the owner. A `STARTING` scan older than `RETRY_STARTING_AFTER` (120 s, more than the Lambda timeout and less than the SQS visibility timeout) means the owner died, so `RunTask` is retried with the same `clientToken = "{job_id}:{scan_type}"`. `STARTING` to `RUNNING` is conditional, and an unexpected state is logged as a warning.
 * `tests/test_dispatcher.py` (moto DynamoDB, fake ECS): concurrent deliveries call `RunTask` once, a stale read that loses the claim does nothing, a crash between `RunTask` and the update gets the same task back, and a stale retry runs even when new scans must wait for the cap. The new cases failed before the fix. `tests/lambdas.py` loads any `services/*/handler.py` with fake credentials.
 * `maximum_concurrency = 2` was already on the event source mapping. Jobs get an empty `started_at` map at creation.
@@ -131,7 +155,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** the dashboard may now see `STARTING` in `scan_status`; show it like `QUEUED`.
 
 ### 2026-10-24, Rohit (with Claude), API key fails closed
-**Done**
+
+#### Done
+
 * `require_api_key` compares `X-API-Key` with `hmac.compare_digest` and fails closed: 503 when no key is configured, 401 for a missing or wrong key. Before this, an unset `API_KEY_PARAM` let every `/api` call through.
 * Local runs can set `API_KEY` instead of `API_KEY_PARAM`; compose passes it to the api service as well as the console. SSM wins when both are set.
 * `findings.suppress` returns 404 only when the finding does not exist. Other DynamoDB errors are no longer reported as "finding not found".
@@ -144,7 +170,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** contract note in C6: with no key configured the API now answers 503, so a local console run needs the same `API_KEY` exported for both containers (compose already passes it). The console hardening items from the PR #2 review are still open.
 
 ### 2026-10-24, Rohit (with Claude), review of PR #2
-**Done**
+
+#### Done
+
 * Merged `main` into PR #2 twice to resolve conflicts with #1 and #3. The console decision is now D14, and `push_images.sh` keeps the bash 3.2 safe lookup and adds `web`.
 * Python review: the router split is behavior preserving. Routes, methods, status codes, auth dependencies and the OpenAPI schema match the old `main.py`.
 * Security review found a high severity bug, now fixed: the `ush-web` container in `infra/terraform/api.tf` used `"$$API_KEY"`, `"$$DASH_PASSWORD"` and `"$$SESSION_SECRET"`. Terraform leaves `$$` alone and bash turns it into its PID, so the console password and session secret would have been guessable and the API key wrong. Now single `$`, and `terraform validate` passes.
@@ -153,13 +181,16 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 **Next for Rohit:** A2. Follow ups in `services/`: compare the API key with `hmac.compare_digest` and fail closed when it is missing (`deps.py`); narrow the catch all in `findings.suppress`; add a test that every `/api/*` route requires the API key.
 **Handoff for Allen** (console hardening from the review, needed before A5 turns the ALB on):
+
 * `app/login/session/route.ts` sets a Secure cookie whenever `NODE_ENV` is production. Over the HTTP ALB (D5) browsers drop it, so login loops back to `/login`. Make it configurable or follow `x-forwarded-proto`.
 * `app/bff/[...path]/route.ts`: allowlist each path segment (for example `^[A-Za-z0-9_-]+$`) and check the final URL still starts with `/api/` on the API origin, so encoded `..` cannot reach `/docs` or `/openapi.json` with the key attached.
 * Login has no rate limit. Add a small per IP counter or delay on 401.
 * Cheap extras: require JSON content type and a matching `Origin` on BFF POSTs, compare password HMACs instead of returning early on length, bind compose ports to `127.0.0.1`, add a timeout and error handling to the BFF upstream fetch.
 
 ### 2026-10-23, Allen
-**Done**
+
+#### Done
+
 * Split the FastAPI app into routers under `services/api/app/routers/`. `store.py` is still the only AWS client.
 * Added the Next.js console in `dashboard/` with sign-in, scans, findings, and targets. The browser calls `/bff`; the server adds the API key.
 * ALB now defaults to the console on port 3000 and sends `/api/*`, `/webhooks/*`, and `/health` to the API. `scripts/push_images.sh` builds the `web` image. `make secrets` also writes the console password and session secret.
@@ -171,7 +202,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Next for Allen:** B1 SAST worker. The console shell is in place for B4.
 
 ### 2026-10-22, Rohit (with Claude), onboarding Allen
-**Done**
+
+#### Done
+
 * Agreed workflow: every change goes on a task branch and into `main` only through a reviewed PR with green CI. Written into CLAUDE.md (start and end of session steps) and START_HERE Part 5, so both Claude Code sessions follow it.
 * START_HERE Part 4 now tells Allen to accept the repo invite first and to read D12 before B1. Decision count in Part 1 updated to D13.
 * Allen's write invite (`all3n2601`) is still pending; he only needs to accept it.
@@ -182,7 +215,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Next for Allen:** accept the invite, follow START_HERE Part 4, then B1 on an `allen/b1` branch.
 
 ### 2026-10-22, Rohit (with Claude), A1 closed, A2 prep
-**Done**
+
+#### Done
+
 * Created the private repo `r7bb/unified-security-hub`, pushed `main`, invited Allen (`all3n2601`) with write access. Allen still has to accept the email invite.
 * CI run 39822020068 on `main` is green (test and terraform jobs). A1 ticked.
 * `scripts/push_images.sh` used `declare -A`, which fails on the bash 3.2 that ships with macOS (`sast: unbound variable`). Rewrote the lookup as a `case`, and unknown image names now fail before the ECR login. Checked under `/bin/bash` 3.2 with stub `aws` and `docker`: default builds all three, named images build only those, a bad name exits 1.
@@ -195,7 +230,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Handoff for Allen:** see D12 before starting B1. The course provided `sast/` and `pentest/` code is the real scanner, so B1 starts by getting that code and adding its parser. D13 affects how Juice Shop is hosted in B2.
 
 ### 2026-10-22, Rohit (with Claude), A1
-**Done**
+
+#### Done
+
 * Local setup with Python 3.12.14 in `.venv` (made with `uv venv --python 3.12`, since the system `python3` is 3.11).
 * `make test`: 40 passed. Coverage of `core/ush_core` is 91 percent.
 * `ruff check core services workers tests`: one unused import in `tests/test_safe_zip.py`, fixed. Now clean.
@@ -210,7 +247,9 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 **Next for Allen:** unchanged, B1 locally with Docker once the repo is shared.
 
 ### 2026-10-22, Rohit (with Claude)
-**Done**
+
+#### Done
+
 * Created the repo structure and all docs.
 * `core/ush_core`: safe zip extraction, webhook HMAC check, fingerprints, Semgrep, Gitleaks and ZAP parsers, SARIF output, lifecycle diff, PR gate, target URL safety, raw envelope. 40 tests passing.
 * API (FastAPI): scans with presigned upload, start, status, list; findings list and suppress; target register and token verify; GitHub webhook that fetches the PR zip in the background.

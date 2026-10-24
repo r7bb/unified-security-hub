@@ -6,7 +6,21 @@ requires-python = ">=3.12"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["core", "services/api"]
+filterwarnings = [
+    "error",
+    # botocore 1.35 calls datetime.utcnow() internally; our code uses timezone aware times.
+    "ignore:datetime.datetime.utcnow:DeprecationWarning:botocore.*",
+]
 
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+
+[tool.pyright]
+# Same import roots as pytest, plus each Lambda's folder for its sibling modules.
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+include = ["core", "services", "workers", "tests", "scripts"]
+exclude = ["**/node_modules", "build", ".venv"]
+extraPaths = ["core", "services/api", "services/processor", "tests"]

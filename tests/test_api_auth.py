@@ -81,7 +81,8 @@ def test_every_api_route_requires_the_key():
 
 def test_nothing_else_is_mounted_under_api():
     # Mounts, sub apps and websockets would skip the dependency check above.
-    others = [r.path for r in app.routes if not isinstance(r, APIRoute) and _is_api_path(getattr(r, "path", ""))]
+    paths = [getattr(r, "path", "") for r in app.routes if not isinstance(r, APIRoute)]
+    others = [p for p in paths if _is_api_path(p)]
     assert others == []
 
 

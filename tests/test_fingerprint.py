@@ -1,18 +1,20 @@
+from typing import Any
+
 from ush_core.fingerprint import fingerprint, normalize_endpoint
 from ush_core.models import Finding, ScanType
 from ush_core.severity import Severity
 
 
 def sast(**kw):
-    base = dict(scan_type=ScanType.SAST, tool="semgrep", rule_id="sqli", severity=Severity.HIGH,
-                message="m", file="routes/users.js", line=42, snippet="db.query('x' + id)")
+    base: dict[str, Any] = dict(scan_type=ScanType.SAST, tool="semgrep", rule_id="sqli", severity=Severity.HIGH,
+                                 message="m", file="routes/users.js", line=42, snippet="db.query('x' + id)")
     base.update(kw)
     return Finding(**base)
 
 
 def pentest(**kw):
-    base = dict(scan_type=ScanType.PENTEST, tool="zap", rule_id="zap.40018", severity=Severity.HIGH,
-                message="m", method="GET", endpoint="/users/42", parameter="id")
+    base: dict[str, Any] = dict(scan_type=ScanType.PENTEST, tool="zap", rule_id="zap.40018", severity=Severity.HIGH,
+                                 message="m", method="GET", endpoint="/users/42", parameter="id")
     base.update(kw)
     return Finding(**base)
 

@@ -40,6 +40,12 @@ def reaper(monkeypatch):
         yield module
 
 
+def _written(reaper) -> dict:
+    report = _report(reaper)
+    assert report is not None, "no report was written"
+    return report
+
+
 def _stopped(exit_code: int | None = 1, stop_code: str = "EssentialContainerExited", reason: str = "",
              env: dict | None = None) -> dict:
     container = {"name": "sast"} if exit_code is None else {"name": "sast", "exitCode": exit_code}
@@ -61,7 +67,7 @@ def _report(reaper) -> dict | None:
 
 def test_a_crash_without_a_report_gets_an_error_report(reaper):
     reaper.handler(_stopped(exit_code=1, reason="Essential container in task exited"), None)
-    report = _report(reaper)
+    report = _written(reaper)
     assert report["job_id"] == JOB_ID and report["scan_type"] == "sast"
     assert "exit code 1" in report["error"]
     assert report["reports"] == []
@@ -69,25 +75,25 @@ def test_a_crash_without_a_report_gets_an_error_report(reaper):
 
 def test_out_of_memory_is_named_in_the_error(reaper):
     reaper.handler(_stopped(exit_code=137, reason="OutOfMemoryError: Container killed due to memory usage"), None)
-    assert "exit code 137" in _report(reaper)["error"]
-    assert "OutOfMemoryError" in _report(reaper)["error"]
+    assert "exit code 137" in _written(reaper)["error"]
+    assert "OutOfMemoryError" in _written(reaper)["error"]
 
 
 def test_a_task_that_never_started_gets_an_error_report(reaper):
     reaper.handler(_stopped(exit_code=None, stop_code="TaskFailedToStart",
                             reason="CannotPullContainerError: pull image manifest has been retried"), None)
-    assert "TaskFailedToStart" in _report(reaper)["error"]
+    assert "TaskFailedToStart" in _written(reaper)["error"]
 
 
 def test_a_clean_exit_without_a_report_is_still_an_error(reaper):
     reaper.handler(_stopped(exit_code=0), None)
-    assert "no report" in _report(reaper)["error"]
+    assert "no report" in _written(reaper)["error"]
 
 
 def test_a_report_the_worker_wrote_is_never_replaced(reaper):
     reaper.s3.put_object(Bucket=BUCKET, Key=REPORT, Body=b'{"from": "worker"}')
     reaper.handler(_stopped(exit_code=1), None)
-    assert _report(reaper) == {"from": "worker"}
+    assert _written(reaper) == {"from": "worker"}
 
 
 def test_tasks_that_are_not_scans_are_ignored(reaper):
@@ -113,7 +119,7 @@ def test_sweep_stops_and_reports_a_scan_past_its_time_box(reaper):
     reaper.handler(SWEEP, None)
     assert reaper.ecs.stopped[0]["task"] == "arn:aws:ecs:task/9"
     assert reaper.ecs.stopped[0]["cluster"] == "ush_scans"
-    assert "time box" in _report(reaper)["error"]
+    assert "time box" in _written(reaper)["error"]
 
 
 def test_sweep_leaves_a_scan_inside_its_time_box(reaper):
@@ -127,13 +133,13 @@ def test_sweep_reports_a_scan_stuck_starting(reaper):
     _put_job(reaper, status="QUEUED", scan_status={"sast": "STARTING"}, started_at={"sast": _ago(601)})
     reaper.handler(SWEEP, None)
     assert reaper.ecs.stopped == []
-    assert "did not start" in _report(reaper)["error"]
+    assert "did not start" in _written(reaper)["error"]
 
 
 def test_sweep_reports_a_job_stuck_fetching_source(reaper):
     _put_job(reaper, status="FETCHING_SOURCE", scan_status={"sast": "QUEUED"}, updated_at=_ago(901))
     reaper.handler(SWEEP, None)
-    assert "source download" in _report(reaper)["error"]
+    assert "source download" in _written(reaper)["error"]
 
 
 def test_sweep_ignores_finished_jobs(reaper):
@@ -148,7 +154,7 @@ def test_one_broken_job_does_not_stop_the_sweep(reaper):
                                "started_at": {"sast": "not a timestamp"}, "task_arns": {}})
     _put_job(reaper, started_at={"sast": _ago(600 + 301)}, task_arns={"sast": "arn:aws:ecs:task/9"})
     reaper.handler(SWEEP, None)
-    assert "time box" in _report(reaper)["error"]
+    assert "time box" in _written(reaper)["error"]
 
 
 def test_the_report_is_written_even_when_stop_task_fails(reaper):
@@ -158,13 +164,13 @@ def test_the_report_is_written_even_when_stop_task_fails(reaper):
     reaper.ecs.stop_task = gone
     _put_job(reaper, started_at={"sast": _ago(600 + 301)}, task_arns={"sast": "arn:aws:ecs:task/9"})
     reaper.handler(SWEEP, None)
-    assert "time box" in _report(reaper)["error"]
+    assert "time box" in _written(reaper)["error"]
 
 
 def test_a_stopped_event_without_environment_is_matched_by_task_arn(reaper):
     _put_job(reaper, task_arns={"sast": "arn:aws:ecs:task/1"})
     reaper.handler(_stopped(exit_code=1, env={}), None)
-    assert "exit code 1" in _report(reaper)["error"]
+    assert "exit code 1" in _written(reaper)["error"]
 
 
 @pytest.mark.parametrize("env", [
@@ -190,4 +196,4 @@ def test_a_conflicting_write_is_retried(reaper, monkeypatch):
 
     monkeypatch.setattr(reaper.s3, "put_object", conflict_once)
     reaper.handler(_stopped(exit_code=1), None)
-    assert len(calls) == 2 and "exit code 1" in _report(reaper)["error"]
+    assert len(calls) == 2 and "exit code 1" in _written(reaper)["error"]

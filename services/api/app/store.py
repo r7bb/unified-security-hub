@@ -3,6 +3,7 @@
 import json
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -12,7 +13,7 @@ from ush_core.jobs import new_job_item, scan_message
 
 from .config import settings
 
-_ddb = boto3.resource("dynamodb", region_name=settings.region)
+_ddb: Any = boto3.resource("dynamodb", region_name=settings.region)  # boto3 ships no types
 _s3 = boto3.client("s3", region_name=settings.region)
 _sqs = boto3.client("sqs", region_name=settings.region)
 

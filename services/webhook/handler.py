@@ -19,6 +19,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
+from typing import Any
 
 import boto3
 from botocore.exceptions import ClientError
@@ -35,7 +36,8 @@ s3 = boto3.client("s3")
 sqs = boto3.client("sqs")
 ssm = boto3.client("ssm")
 lambda_client = boto3.client("lambda")
-jobs = boto3.resource("dynamodb").Table(os.environ["JOBS_TABLE"])
+ddb: Any = boto3.resource("dynamodb")  # boto3 ships no types
+jobs = ddb.Table(os.environ["JOBS_TABLE"])
 
 BUCKET = os.environ["BUCKET"]
 QUEUE_URL = os.environ["QUEUE_URL"]

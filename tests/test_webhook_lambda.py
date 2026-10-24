@@ -14,11 +14,12 @@ from moto import mock_aws
 from lambdas import load_lambda
 
 SECRET = "webhook-secret-for-tests"
+SHA = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 BUCKET = "ush-artifacts"
 ENV = {"JOBS_TABLE": "ush_jobs", "BUCKET": BUCKET, "QUEUE_URL": "", "WEBHOOK_SECRET_PARAM": "/ush/webhook_secret",
        "GITHUB_TOKEN_PARAM": "/ush/github_token", "AWS_LAMBDA_FUNCTION_NAME": "ush_webhook"}
 PR = {"action": "opened", "repository": {"full_name": "r7bb/demo"},
-      "pull_request": {"number": 7, "head": {"ref": "feat", "sha": "abc123"}, "base": {"ref": "main"},
+      "pull_request": {"number": 7, "head": {"ref": "feat", "sha": SHA}, "base": {"ref": "main"},
                        "user": {"login": "allen"}}}
 
 
@@ -84,7 +85,7 @@ def test_an_opened_pull_request_creates_a_job_and_fetches_later(webhook, b64):
     job_id = json.loads(response["body"])["job_id"]
     [job] = _jobs(webhook)
     assert job["job_id"] == job_id and job["status"] == "FETCHING_SOURCE"
-    assert (job["repo"], job["commit_sha"], job["pr_number"], job["base_branch"]) == ("r7bb/demo", "abc123", 7, "main")
+    assert (job["repo"], job["commit_sha"], job["pr_number"], job["base_branch"]) == ("r7bb/demo", SHA, 7, "main")
     [call] = webhook.lambda_client.invoked
     assert call["InvocationType"] == "Event" and call["FunctionName"] == "ush_webhook"
     assert json.loads(call["Payload"]) == {"fetch": {"job_id": job_id}}
@@ -106,7 +107,7 @@ def test_fetch_uploads_the_source_and_queues_the_scan(webhook, monkeypatch):
     job = _created_job(webhook)
 
     def fake_download(repo, sha, token, dest, max_bytes):
-        assert (repo, sha, token) == ("r7bb/demo", "abc123", "gh-token")
+        assert (repo, sha, token) == ("r7bb/demo", SHA, "gh-token")
         open(dest, "wb").write(_zip_bytes())
 
     monkeypatch.setattr(webhook, "download_zipball", fake_download)
@@ -122,11 +123,70 @@ def test_a_failed_fetch_writes_an_error_report_so_the_pr_gets_a_status(webhook, 
     job = _created_job(webhook)
 
     def broken_download(*args):
-        raise OSError("GitHub returned 404")
+        import urllib.error
+        raise urllib.error.HTTPError("https://api.github.com/repos/r7bb/demo/zipball/x", 404, "Not Found", {}, None)
 
     monkeypatch.setattr(webhook, "download_zipball", broken_download)
     webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
     report = json.loads(webhook.s3.get_object(Bucket=BUCKET, Key=f"reports/{job['job_id']}/sast.raw.json")["Body"]
                         .read())
-    assert "could not fetch source" in report["error"] and "404" in report["error"]
+    assert report["error"] == "could not fetch source: GitHub answered HTTP 404"
     assert "Messages" not in boto3.client("sqs", region_name="us-east-1").receive_message(QueueUrl=webhook.QUEUE_URL)
+
+
+def _delivered(body: bytes, delivery: str = "72d3162e-cc78-11e3-81ab-4c9367dc0958", **kwargs) -> dict:
+    request = _request(body, **kwargs)
+    request["headers"]["X-GitHub-Delivery"] = delivery
+    return request
+
+
+def test_a_replayed_delivery_creates_no_second_job(webhook):
+    first = webhook.handler(_delivered(json.dumps(PR).encode()), None)
+    again = webhook.handler(_delivered(json.dumps(PR).encode()), None)
+    assert first["statusCode"] == 202 and again["statusCode"] == 200
+    assert len(_jobs(webhook)) == 1 and len(webhook.lambda_client.invoked) == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"repository": {"full_name": "r7bb/demo/../../other"}},
+    {"pull_request": {**PR["pull_request"], "head": {"ref": "feat", "sha": SHA + "/../../x"}}},
+])
+def test_unexpected_repo_or_commit_values_are_rejected(webhook, change):
+    response = webhook.handler(_request(json.dumps({**PR, **change}).encode()), None)
+    assert response["statusCode"] == 400 and _jobs(webhook) == []
+
+
+def test_a_signed_but_malformed_payload_is_a_bad_request(webhook):
+    assert webhook.handler(_request(b"not json"), None)["statusCode"] == 400
+    assert webhook.handler(_request(b'{"action": "opened"}'), None)["statusCode"] == 400
+
+
+def test_an_alb_request_can_never_take_the_fetch_path(webhook):
+    request = _request(b"{}", secret="wrong")
+    request["fetch"] = {"job_id": "anything"}
+    assert webhook.handler(request, None)["statusCode"] == 401
+
+
+def test_a_second_fetch_for_the_same_job_does_nothing(webhook, monkeypatch):
+    job = _created_job(webhook)
+    downloads = []
+    monkeypatch.setattr(webhook, "download_zipball",
+                        lambda *args: (downloads.append(args), open(args[3], "wb").write(_zip_bytes())))
+    webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
+    webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
+    assert len(downloads) == 1
+
+
+def test_a_rejected_archive_reports_a_fixed_reason(webhook, monkeypatch):
+    from ush_core.safe_zip import UnsafeArchiveError
+
+    job = _created_job(webhook)
+
+    def evil(*args):
+        raise UnsafeArchiveError("member '<script>alert(1)</script>' escapes the target directory")
+
+    monkeypatch.setattr(webhook, "download_zipball", evil)
+    webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
+    report = json.loads(webhook.s3.get_object(Bucket=BUCKET, Key=f"reports/{job['job_id']}/sast.raw.json")["Body"]
+                        .read())
+    assert report["error"] == "could not fetch source: archive rejected"

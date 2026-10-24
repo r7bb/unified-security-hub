@@ -46,6 +46,7 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * New `services/webhook/` Lambda behind the ALB at `/webhooks/*` (D18). It checks the HMAC on the raw body (base64 bodies too), creates the job, answers 202, and fetches the PR zip in an async call to itself. A failed fetch writes an error report, so the PR gets a failing status; before, the job was marked FAILED and the PR waited forever. `QUEUED` is only set from `FETCHING_SOURCE`, so a job the reaper failed stays failed.
 * The API no longer serves `/webhooks/github` and no longer holds the webhook secret or GitHub token. Job items and queue messages come from `ush_core.jobs` (`new_job_item`, `scan_message`) in both places.
 * Terraform `webhook.tf`: the Lambda, a Lambda target group, permission and a priority 5 listener rule (ALB parts only when `enable_api`). Async retries are off; the fetch reports its own failures.
+* Review fixes: the job ID is derived from GitHub's delivery ID, so a replayed or redelivered webhook makes no new job; a fetch only runs while the job is `FETCHING_SOURCE`; repository and commit SHA are validated and malformed payloads get 400; an ALB request can never take the fetch path; stored errors are fixed categories (archive member names come from the PR author). Open: fetches and ALB requests share one function's concurrency, so a burst of PR events could throttle deliveries; split the fetch into its own function if that shows up.
 
 **Not yet verified:** on AWS. A12's check (PR status with the API service stopped) needs A2, A5 and a test repo.
 

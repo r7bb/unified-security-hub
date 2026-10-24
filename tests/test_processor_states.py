@@ -87,3 +87,36 @@ def test_a_failed_pull_request_scan_fails_the_github_status(processor):
     [(repo, sha, passed, description)] = processor.github_client.statuses
     assert (repo, sha, passed) == ("r7bb/demo", "abc123", False)
     assert description.startswith("scan failed")
+
+
+def test_a_report_for_a_scan_the_job_never_had_is_ignored(processor):
+    _job(processor, "RUNNING")
+    key = f"reports/{JOB_ID}/x/sast.raw.json"
+    processor.s3.put_object(Bucket=BUCKET, Key=key, Body=b'{"error": "forged"}')
+    processor.process(BUCKET, key)
+    job = _stored(processor)
+    assert job["scan_status"] == {"sast": "RUNNING"} and job["status"] == "RUNNING"
+
+
+def test_a_broken_alert_still_fails_the_github_status(processor):
+    def down(**kwargs):
+        raise RuntimeError("SNS unavailable")
+
+    processor.sns.publish = down
+    _job(processor, "RUNNING", source="github", repo="r7bb/demo", commit_sha="abc123", pr_number=1)
+    processor.process(BUCKET, _error_report(processor))
+    assert len(processor.github_client.statuses) == 1
+    assert _stored(processor)["status"] == "FAILED"
+
+
+def test_a_retry_after_a_partial_failure_lets_the_job_status_converge(processor):
+    _job(processor, "FAILED", status="RUNNING")
+    processor.process(BUCKET, _error_report(processor))
+    assert _stored(processor)["status"] == "FAILED"
+
+
+def test_the_github_status_does_not_leak_the_error_detail(processor):
+    _job(processor, "RUNNING", source="github", repo="r7bb/demo", commit_sha="abc123", pr_number=1)
+    processor.process(BUCKET, _error_report(processor))
+    [(_, _, _, description)] = processor.github_client.statuses
+    assert "OutOfMemoryError" not in description

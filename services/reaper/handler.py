@@ -14,6 +14,7 @@ scan outcomes, alerts and GitHub statuses.
 import json
 import logging
 import os
+import re
 from datetime import datetime, timezone
 
 import boto3
@@ -31,6 +32,9 @@ jobs = boto3.resource("dynamodb").Table(os.environ["JOBS_TABLE"])
 
 CLUSTER = os.environ["CLUSTER"]
 BUCKET = os.environ["BUCKET"]
+SCAN_TYPES = frozenset({"sast", "pentest"})
+JOB_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+WRITE_ATTEMPTS = 3
 LIMITS = Timeouts(
     scan={"sast": int(os.environ.get("SAST_TIMEOUT_SECONDS", "600")),
           "pentest": int(os.environ.get("PENTEST_TIMEOUT_SECONDS", "1800"))},
@@ -50,17 +54,35 @@ def report_key(job_id: str, scan_type: str) -> str:
 
 def write_error_report(job_id: str, scan_type: str, error: str) -> bool:
     """Write an error envelope unless a report already exists. True if this call wrote it."""
+    if scan_type not in SCAN_TYPES or not JOB_ID.match(job_id):
+        log.warning("refusing to write a report for job %r scan %r", job_id, scan_type)
+        return False
     envelope = build_envelope(job_id, scan_type, [], started_at=now().isoformat(), error=error)
-    try:
-        s3.put_object(Bucket=BUCKET, Key=report_key(job_id, scan_type), Body=json.dumps(envelope).encode(),
-                      ContentType="application/json", ServerSideEncryption="AES256", IfNoneMatch="*")
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] in ("PreconditionFailed", "ConditionalRequestConflict"):
-            log.info("job %s %s already has a report, leaving it", job_id, scan_type)
-            return False
-        raise
-    log.warning("job %s %s failed: %s", job_id, scan_type, error)
-    return True
+    for _ in range(WRITE_ATTEMPTS):
+        try:
+            s3.put_object(Bucket=BUCKET, Key=report_key(job_id, scan_type), Body=json.dumps(envelope).encode(),
+                          ContentType="application/json", ServerSideEncryption="AES256", IfNoneMatch="*")
+        except ClientError as exc:
+            code = exc.response["Error"]["Code"]
+            if code == "PreconditionFailed":
+                log.info("job %s %s already has a report, leaving it", job_id, scan_type)
+                return False
+            if code == "ConditionalRequestConflict":  # a concurrent write on the key; S3 says retry
+                continue
+            raise
+        log.warning("job %s %s failed: %s", job_id, scan_type, error)
+        return True
+    log.warning("job %s %s: report write kept conflicting, the next sweep retries", job_id, scan_type)
+    return False
+
+
+def job_for_task(task_arn: str) -> tuple[str, str] | None:
+    """Fallback when a STOPPED event carries no environment: find the scan by its saved task ARN."""
+    for job in unfinished_jobs():
+        for scan_type, arn in job.get("task_arns", {}).items():
+            if arn == task_arn:
+                return job["job_id"], scan_type
+    return None
 
 
 def on_task_stopped(detail: dict) -> None:
@@ -69,8 +91,11 @@ def on_task_stopped(detail: dict) -> None:
            for e in override.get("environment", [])}
     job_id, scan_type = env.get("JOB_ID"), env.get("SCAN_TYPE")
     if not job_id or not scan_type:
-        log.info("task %s is not a scan, ignoring", detail.get("taskArn"))
-        return
+        found = job_for_task(detail.get("taskArn", ""))
+        if not found:
+            log.warning("stopped task %s has no JOB_ID and matches no scan", detail.get("taskArn"))
+            return
+        job_id, scan_type = found
     write_error_report(job_id, scan_type, f"{stop_reason(detail)}; no report was written")
 
 
@@ -90,13 +115,27 @@ def unfinished_jobs() -> list[dict]:
         kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
+def reap(job: dict, checked_at: datetime) -> None:
+    for scan_type, reason, task_arn in overdue(job, checked_at, LIMITS):
+        # Report first, so the STOPPED event that StopTask causes finds it and keeps this clearer reason.
+        if not write_error_report(job["job_id"], scan_type, reason) and job["scan_status"][scan_type] == RUNNING:
+            log.warning("job %s %s is overdue but already has a report the processor has not finished",
+                        job["job_id"], scan_type)
+        if task_arn:
+            try:
+                ecs.stop_task(cluster=CLUSTER, task=task_arn, reason=f"ush reaper: {reason}"[:255])
+            except Exception:
+                log.exception("could not stop task %s", task_arn)
+
+
 def sweep() -> None:
     checked_at = now()
     for job in unfinished_jobs():
-        for scan_type, reason, task_arn in overdue(job, checked_at, LIMITS):
-            if task_arn:
-                ecs.stop_task(cluster=CLUSTER, task=task_arn, reason=f"ush reaper: {reason}"[:255])
-            write_error_report(job["job_id"], scan_type, reason)
+        try:
+            reap(job, checked_at)
+        except Exception:
+            # One bad item must not starve every job behind it on every run.
+            log.exception("sweep skipped job %s", job.get("job_id"))
 
 
 def handler(event, context):

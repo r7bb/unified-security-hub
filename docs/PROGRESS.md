@@ -49,10 +49,13 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 * Terraform: `reaper.tf` with two EventBridge rules. C1 has the time box rule, the build script packages the reaper.
 * Design change from #6: the reaper writes error reports instead of setting `FAILED` itself, and the sweep scans the jobs table with a filter instead of a sparse index (cheap at our size). I will update ARCHITECTURE.md and D16 in #6 to match.
 
-**Not yet verified:** on AWS (EventBridge delivery, `StopTask`, S3 `IfNoneMatch` on the real bucket). The A7 acceptance check needs a deployed stack.
+* Review fixes: one bad job or a failing `StopTask` no longer stops the sweep; the sweep writes its report before stopping the task so its reason wins; a STOPPED event without environment is matched by task ARN; job IDs must be UUIDs and scan types `sast` or `pentest` before anything is written; S3 409 conflicts are retried; the processor ignores reports for scan types the job never had, sends the GitHub status even if SNS fails, lets job status catch up on a retry, and keeps error detail out of the public PR status.
+* Known and accepted: if the reaper's error report lands first, a late worker report is ignored and its findings are dropped. A processor that read the scan as running can still update findings just before its outcome write loses. Both are rare and end in a consistent FAILED.
+
+**Not yet verified:** on AWS (EventBridge delivery, the STOPPED event carrying the task's environment overrides, `StopTask`, S3 `IfNoneMatch` on the real bucket). The A7 acceptance check needs a deployed stack.
 
 **Next for Rohit:** A10 remote state.
-**Handoff for Allen:** workers must honour `SCAN_TIMEOUT_SECONDS` (C1): stop, write an envelope with `error`, exit 0. Without it the reaper still ends the scan, 5 minutes later and with a less useful message.
+**Handoff for Allen:** workers must honour `SCAN_TIMEOUT_SECONDS` (C1): stop, write an envelope with `error`, exit 0. Without it the reaper still ends the scan, 5 minutes later and with a less useful message. Write the report with `IfNoneMatch="*"` too, so a worker never overwrites the reaper's error report.
 
 ### 2026-10-24, Rohit (with Claude), A11 one task per scan
 **Done**

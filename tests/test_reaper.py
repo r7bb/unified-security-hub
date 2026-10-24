@@ -27,7 +27,9 @@ class FakeEcs:
 @pytest.fixture
 def reaper(monkeypatch):
     with mock_aws():
-        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket=BUCKET)
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket=BUCKET)
+        s3.put_bucket_versioning(Bucket=BUCKET, VersioningConfiguration={"Status": "Enabled"})  # as in prod
         boto3.client("dynamodb", region_name="us-east-1").create_table(
             TableName="ush_jobs", BillingMode="PAY_PER_REQUEST",
             KeySchema=[{"AttributeName": "job_id", "KeyType": "HASH"}],
@@ -138,3 +140,54 @@ def test_sweep_ignores_finished_jobs(reaper):
     _put_job(reaper, status="COMPLETED", scan_status={"sast": "COMPLETED"}, started_at={"sast": _ago(9999)})
     reaper.handler(SWEEP, None)
     assert reaper.ecs.stopped == [] and _report(reaper) is None
+
+
+def test_one_broken_job_does_not_stop_the_sweep(reaper):
+    other = "9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c"
+    reaper.jobs.put_item(Item={"job_id": other, "status": "RUNNING", "scan_status": {"sast": "RUNNING"},
+                               "started_at": {"sast": "not a timestamp"}, "task_arns": {}})
+    _put_job(reaper, started_at={"sast": _ago(600 + 301)}, task_arns={"sast": "arn:aws:ecs:task/9"})
+    reaper.handler(SWEEP, None)
+    assert "time box" in _report(reaper)["error"]
+
+
+def test_the_report_is_written_even_when_stop_task_fails(reaper):
+    def gone(**kwargs):
+        raise RuntimeError("task not found")
+
+    reaper.ecs.stop_task = gone
+    _put_job(reaper, started_at={"sast": _ago(600 + 301)}, task_arns={"sast": "arn:aws:ecs:task/9"})
+    reaper.handler(SWEEP, None)
+    assert "time box" in _report(reaper)["error"]
+
+
+def test_a_stopped_event_without_environment_is_matched_by_task_arn(reaper):
+    _put_job(reaper, task_arns={"sast": "arn:aws:ecs:task/1"})
+    reaper.handler(_stopped(exit_code=1, env={}), None)
+    assert "exit code 1" in _report(reaper)["error"]
+
+
+@pytest.mark.parametrize("env", [
+    {"JOB_ID": JOB_ID, "SCAN_TYPE": "../sast"},
+    {"JOB_ID": f"{JOB_ID}/x", "SCAN_TYPE": "sast"},
+    {"JOB_ID": "not-a-uuid", "SCAN_TYPE": "sast"},
+])
+def test_unexpected_job_ids_and_scan_types_are_never_written(reaper, env):
+    reaper.handler(_stopped(env=env), None)
+    assert reaper.s3.list_objects_v2(Bucket=BUCKET).get("KeyCount") == 0
+
+
+def test_a_conflicting_write_is_retried(reaper, monkeypatch):
+    from botocore.exceptions import ClientError
+
+    real_put, calls = reaper.s3.put_object, []
+
+    def conflict_once(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise ClientError({"Error": {"Code": "ConditionalRequestConflict"}}, "PutObject")
+        return real_put(**kwargs)
+
+    monkeypatch.setattr(reaper.s3, "put_object", conflict_once)
+    reaper.handler(_stopped(exit_code=1), None)
+    assert len(calls) == 2 and "exit code 1" in _report(reaper)["error"]

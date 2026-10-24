@@ -9,11 +9,16 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 SERVICES = Path(__file__).resolve().parents[1] / "services"
 
 
-def load_lambda(name: str, env: dict[str, str], monkeypatch) -> ModuleType:
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+def load_lambda(name: str, env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    # Fake credentials so a test that forgets mock_aws can never reach a real account.
+    for key, value in {"AWS_DEFAULT_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": "testing",
+                       "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing"}.items():
+        monkeypatch.setenv(key, value)
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     monkeypatch.syspath_prepend(str(SERVICES / name))

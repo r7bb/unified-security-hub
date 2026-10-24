@@ -43,12 +43,12 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ### 2026-10-24, Rohit (with Claude), A11 one task per scan
 **Done**
-* The dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and moves `STARTING` to `RUNNING` only if nobody else did. A redelivered message for a `STARTING` scan calls `RunTask` again with the same token and gets the same task back.
-* `tests/test_dispatcher.py` (moto DynamoDB and a fake ECS that honours `clientToken`): two concurrent deliveries and a crash between `RunTask` and the update each start one task. Both failed before the fix. `tests/lambdas.py` loads any `services/*/handler.py` for tests.
-* `maximum_concurrency = 2` was already on the event source mapping.
+* The dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` (recording `started_at`) and only the delivery that wins calls `RunTask`. A delivery that loses the claim, or finds a fresh `STARTING` scan, leaves it to the owner. A `STARTING` scan older than `RETRY_STARTING_AFTER` (120 s, more than the Lambda timeout and less than the SQS visibility timeout) means the owner died, so `RunTask` is retried with the same `clientToken = "{job_id}:{scan_type}"`. `STARTING` to `RUNNING` is conditional, and an unexpected state is logged as a warning.
+* `tests/test_dispatcher.py` (moto DynamoDB, fake ECS): concurrent deliveries call `RunTask` once, a stale read that loses the claim does nothing, a crash between `RunTask` and the update gets the same task back, and a stale retry runs even when new scans must wait for the cap. The new cases failed before the fix. `tests/lambdas.py` loads any `services/*/handler.py` with fake credentials.
+* `maximum_concurrency = 2` was already on the event source mapping. Jobs get an empty `started_at` map at creation.
 * C4 has the new `STARTING` state. moto 5.2.4 (Apache 2.0) is a new dev dependency.
 
-**Not yet verified:** against real SQS and ECS (needs A2). ECS honours `clientToken` per AWS's idempotency rules; the fake assumes the same token returns the same task.
+**Not yet verified:** against real SQS and ECS (needs A2). The `clientToken` retry assumes ECS returns the original task for the same token within its idempotency window; check that during A2 and record the result in D17. Correctness does not depend on it for duplicate deliveries, only for the crash retry.
 
 **Next for Rohit:** A7 reaper, stacked on this branch.
 **Handoff for Allen:** the dashboard may now see `STARTING` in `scan_status`; show it like `QUEUED`.

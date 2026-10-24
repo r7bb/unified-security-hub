@@ -1,6 +1,7 @@
 """Dispatcher: each scan starts at most one Fargate task (D17), whatever SQS delivers twice."""
 
 import json
+from datetime import datetime, timedelta, timezone
 
 import boto3
 import pytest
@@ -68,7 +69,7 @@ def dispatcher(monkeypatch):
         module = load_lambda("dispatcher", ENV, monkeypatch)
         module.ecs, module.sqs = FakeEcs(), FakeSqs()
         module.jobs.put_item(Item={"job_id": JOB_ID, "status": "QUEUED", "scan_status": {"sast": "QUEUED"},
-                                   "task_arns": {}})
+                                   "task_arns": {}, "started_at": {}})
         yield module
 
 
@@ -78,6 +79,22 @@ def _message() -> dict:
 
 def _job(dispatcher) -> dict:
     return dispatcher.jobs.get_item(Key={"job_id": JOB_ID})["Item"]
+
+
+def _set(dispatcher, **fields) -> None:
+    """Set fields on the job. `scan_status__sast` means the nested path scan_status.sast."""
+    parts, names, values = [], {}, {}
+    for i, (name, value) in enumerate(fields.items()):
+        top, *rest = name.split("__")
+        names[f"#f{i}"] = top
+        parts.append(".".join([f"#f{i}", *rest]) + f" = :v{i}")
+        values[f":v{i}"] = value
+    dispatcher.jobs.update_item(Key={"job_id": JOB_ID}, UpdateExpression="SET " + ", ".join(parts),
+                                ExpressionAttributeNames=names, ExpressionAttributeValues=values)
+
+
+def _ago(seconds: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat()
 
 
 def test_a_queued_scan_starts_one_task_and_is_running(dispatcher):
@@ -96,32 +113,64 @@ def test_run_task_gets_an_idempotency_token_per_scan(dispatcher):
     assert len(token) <= 64
 
 
-def test_two_concurrent_deliveries_start_one_task(dispatcher):
-    # The second copy of the message arrives while the first is inside RunTask.
+def test_the_claim_records_when_the_scan_started(dispatcher):
+    dispatcher.dispatch(_message())
+    started = datetime.fromisoformat(_job(dispatcher)["started_at"]["sast"])
+    assert abs((datetime.now(timezone.utc) - started).total_seconds()) < 60
+
+
+def test_two_concurrent_deliveries_call_run_task_once(dispatcher):
+    # The second copy of the message arrives while the first is inside RunTask: it must not rely on the token.
     dispatcher.ecs.on_run_task = lambda: dispatcher.dispatch(_message())
     dispatcher.dispatch(_message())
-    assert len(dispatcher.ecs.tasks_started) == 1
+    assert len(dispatcher.ecs.calls) == 1
     assert _job(dispatcher)["scan_status"]["sast"] == "RUNNING"
 
 
-def test_a_crash_after_run_task_does_not_start_a_second_task(dispatcher, monkeypatch):
-    real_update = dispatcher.jobs.update_item
+def test_a_delivery_that_loses_the_claim_does_not_call_run_task(dispatcher, monkeypatch):
+    # B read QUEUED, then A claimed, ran and finished the scan before B tried to claim.
+    stale = _job(dispatcher)
+    _set(dispatcher, scan_status__sast="COMPLETED")
+    monkeypatch.setattr(dispatcher.jobs, "get_item", lambda **kwargs: {"Item": stale})
+    dispatcher.dispatch(_message())
+    assert dispatcher.ecs.calls == []
 
-    def crash_on_running(**kwargs):
-        if ":r" in kwargs.get("ExpressionAttributeValues", {}):
-            raise RuntimeError("Lambda timed out before saving the task ARN")
-        return real_update(**kwargs)
 
-    monkeypatch.setattr(dispatcher.jobs, "update_item", crash_on_running)
+def test_a_fresh_starting_scan_belongs_to_another_invocation(dispatcher):
+    _set(dispatcher, scan_status__sast="STARTING", started_at__sast=_ago(5))
+    dispatcher.dispatch(_message())
+    assert dispatcher.ecs.calls == []
+
+
+def test_a_crash_after_run_task_reuses_the_same_task_on_redelivery(dispatcher, monkeypatch):
+    def crash(*args):
+        raise RuntimeError("Lambda timed out before saving the task ARN")
+
+    monkeypatch.setattr(dispatcher, "mark_running", crash)
     with pytest.raises(RuntimeError):
         dispatcher.dispatch(_message())
-    monkeypatch.setattr(dispatcher.jobs, "update_item", real_update)
+    monkeypatch.undo()
 
-    dispatcher.dispatch(_message())  # SQS redelivers the message
+    # SQS redelivers after the visibility timeout, long after the dispatcher's own timeout.
+    _set(dispatcher, started_at__sast=_ago(dispatcher.RETRY_STARTING_AFTER + 1))
+    dispatcher.dispatch(_message())
     job = _job(dispatcher)
     assert len(dispatcher.ecs.tasks_started) == 1
+    assert dispatcher.ecs.calls[0]["clientToken"] == dispatcher.ecs.calls[1]["clientToken"]
     assert job["scan_status"]["sast"] == "RUNNING"
     assert job["task_arns"]["sast"] in dispatcher.ecs.tasks_started
+
+
+def test_a_stale_starting_scan_is_relaunched_even_when_new_scans_must_wait(dispatcher):
+    _set(dispatcher, scan_status__sast="STARTING", started_at__sast=_ago(dispatcher.RETRY_STARTING_AFTER + 1),
+         scan_status__pentest="QUEUED")
+    dispatcher.ecs.running = 4
+    message = {**_message(), "scan_types": ["sast", "pentest"], "target_url": "http://10.20.1.10:3000"}
+    dispatcher.dispatch(message)
+    job = _job(dispatcher)
+    assert [c["clientToken"] for c in dispatcher.ecs.calls] == [f"{JOB_ID}:sast"]
+    assert job["scan_status"] == {"sast": "RUNNING", "pentest": "QUEUED"}
+    assert json.loads(dispatcher.sqs.sent[0]["MessageBody"])["deferrals"] == 1
 
 
 @pytest.mark.parametrize("state", ["RUNNING", "COMPLETED", "FAILED"])

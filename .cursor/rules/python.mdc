@@ -1,0 +1,22 @@
+---
+description: Python conventions for the shared library, API, and Lambdas
+globs: "**/*.py"
+alwaysApply: false
+---
+
+# Python
+
+- Python 3.12, type hints, Ruff line length 120.
+- `core/ush_core` imports neither boto3 nor the network. AWS clients live in
+  `services/` and `workers/`.
+- Lambda handlers use boto3 and the standard library so `scripts/build_lambdas.sh`
+  can zip them. They must tolerate duplicate S3 and SQS deliveries.
+- Core tests use real functions, not mocks. Service tests use moto or a fake.
+
+```python
+# BAD: a second fingerprint formula in the processor
+key = f"{rule}:{path}:{line}"
+
+# GOOD: the shared contract
+from ush_core.fingerprint import fingerprint
+```

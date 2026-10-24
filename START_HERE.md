@@ -7,11 +7,13 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | Path | What it is | Who |
 |---|---|---|
 | `START_HERE.md` | This guide | You, once |
-| `CLAUDE.md` | Instructions Claude Code reads automatically every session: project summary, who owns what, rules, commands, how to log progress | Claude Code |
+| `AGENTS.md` | Rules for every coding agent: ownership, security, AWS paths, checks, pull requests | Agents, every session |
+| `CLAUDE.md` | Points Claude Code at `AGENTS.md` | Claude Code |
+| `CONTRIBUTING.md` | Branches, local checks, and review | Both |
 | `README.md` | Project overview, architecture, repo map, quick start | Anyone |
 | `docs/PROGRESS.md` | **The tracker.** Task list for you (A0 to A9) and Allen (B1 to B6) with acceptance checks, plus a session log of what was done and what is next | Both, every session |
 | `docs/CONTRACTS.md` | The interfaces between your track and Allen's (worker inputs, report format, tables, API). Change only together | Both |
-| `docs/DECISIONS.md` | Design choices and open questions (D1 to D13) | Both |
+| `docs/DECISIONS.md` | Design choices and open questions (D1 to D14) | Both |
 | `docs/THREAT_MODEL.md` | The STRIDE table from the slides, mapped to code and tests | Both |
 | `core/ush_core/` | Shared Python library, no AWS calls, 40 passing tests: safe zip, webhook check, fingerprints, parsers, SARIF, lifecycle, PR gate, target safety | Shared |
 | `services/api/` | FastAPI app for EC2: scans, uploads, findings, targets, GitHub webhook | Rohit |
@@ -20,7 +22,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `infra/terraform/` | The whole AWS stack as code, built for Learner Lab (uses LabRole) | Rohit |
 | `scripts/` | Build Lambdas, push Docker images, store secrets in SSM | Rohit |
 | `workers/sast/`, `workers/pentest/` | Scanner containers, stubs with TODOs | Allen |
-| `dashboard/`, `benchmark/` | Placeholders with a plan | Allen |
+| `dashboard/`, `benchmark/` | Next.js console in `dashboard/`. Benchmark still a plan | Allen |
 | `tests/` | Unit and threat tests | Shared |
 | `Makefile`, `pyproject.toml`, `requirements-dev.txt`, `.github/workflows/ci.yml`, `.gitignore`, `.env.example` | Tooling and CI | Shared |
 
@@ -92,7 +94,7 @@ Allen gets an email invite and must accept it.
 claude
 ```
 First prompt:
-> I'm Rohit. Read CLAUDE.md and docs/PROGRESS.md, then start task A1.
+> I'm Rohit. Read AGENTS.md and docs/PROGRESS.md, then start task A1.
 
 Claude Code will run the tests, fix lint and Terraform issues, and update the session log at the end. Commit and push when it finishes.
 
@@ -112,7 +114,7 @@ make test
 claude
 ```
 First prompt:
-> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
+> I'm Allen. Read AGENTS.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 
 B1 is local Docker work, so Allen does not need AWS until B3. Read D12 in `docs/DECISIONS.md` first: B1 starts by getting the course provided `sast/` scanner and adding its parser.
 

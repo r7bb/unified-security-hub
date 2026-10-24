@@ -1,0 +1,17 @@
+# Last matching pattern wins.
+# Shared paths request both reviewers. Track paths request the track owner.
+
+* @r7bb @all3n2601
+
+/infra/ @r7bb
+/services/ @r7bb
+/scripts/ @r7bb
+
+/workers/ @all3n2601
+/dashboard/ @all3n2601
+/benchmark/ @all3n2601
+
+/core/ @r7bb @all3n2601
+/docs/ @r7bb @all3n2601
+/tests/ @r7bb @all3n2601
+/.github/ @r7bb @all3n2601

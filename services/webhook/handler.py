@@ -12,7 +12,9 @@ import base64
 import json
 import logging
 import os
+import re
 import tempfile
+import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -42,6 +44,10 @@ GITHUB_TOKEN_PARAM = os.environ["GITHUB_TOKEN_PARAM"]
 MAX_SOURCE_BYTES = int(os.environ.get("MAX_SOURCE_BYTES", str(50 * 1024 * 1024)))
 SELF = os.environ["AWS_LAMBDA_FUNCTION_NAME"]
 PR_ACTIONS = {"opened", "synchronize", "reopened"}
+REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+SHA = re.compile(r"^[0-9a-f]{40}$")
+# GitHub delivery IDs become job IDs, so a replayed or redelivered webhook maps to the job it already made.
+DELIVERY_NAMESPACE = uuid.UUID("6b1b5b0e-3a7c-4f53-9a8e-4c0d2f6e1a90")
 
 
 def now() -> str:
@@ -75,16 +81,32 @@ def on_request(event: dict) -> dict:
     if gh_event != "pull_request":
         return respond(200, {"ignored": gh_event})
 
-    payload = json.loads(body)
-    if payload.get("action") not in PR_ACTIONS:
-        return respond(200, {"ignored": payload.get("action")})
-    pr, repo = payload["pull_request"], payload["repository"]["full_name"]
+    try:
+        payload = json.loads(body)
+        action = payload.get("action")
+        if action not in PR_ACTIONS:
+            return respond(200, {"ignored": action})
+        pr, repo = payload["pull_request"], payload["repository"]["full_name"]
+        sha, branch, base, login, number = (pr["head"]["sha"], pr["head"]["ref"], pr["base"]["ref"],
+                                            pr["user"]["login"], int(pr["number"]))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return respond(400, {"error": "not a pull request payload"})
+    if not REPO.match(repo) or not SHA.match(sha):
+        return respond(400, {"error": "unexpected repository or commit"})
+
+    delivery = headers.get("x-github-delivery")
+    job_id = str(uuid.uuid5(DELIVERY_NAMESPACE, delivery)) if delivery else str(uuid.uuid4())
     job = new_job_item(
-        job_id=str(uuid.uuid4()), project=repo, branch=pr["head"]["ref"], base_branch=pr["base"]["ref"],
-        scan_types=["sast"], requester=pr["user"]["login"], source="github", status=FETCHING_SOURCE,
-        created_at=now(), repo=repo, commit_sha=pr["head"]["sha"], pr_number=pr["number"],
+        job_id=job_id, project=repo, branch=branch, base_branch=base, scan_types=["sast"], requester=login,
+        source="github", status=FETCHING_SOURCE, created_at=now(), repo=repo, commit_sha=sha, pr_number=number,
     )
-    jobs.put_item(Item=job)
+    try:
+        jobs.put_item(Item=job, ConditionExpression="attribute_not_exists(job_id)")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        log.info("delivery %s already created job %s", delivery, job_id)
+        return respond(200, {"job_id": job_id, "duplicate": True})
     lambda_client.invoke(FunctionName=SELF, InvocationType="Event",
                          Payload=json.dumps({"fetch": {"job_id": job["job_id"]}}).encode())
     return respond(202, {"job_id": job["job_id"]})
@@ -116,8 +138,21 @@ def write_error_report(job: dict, error: str) -> None:
             raise
 
 
+def fetch_failure(exc: Exception) -> str:
+    """A fixed reason for the job: archive member names and messages come from the PR author."""
+    if isinstance(exc, UnsafeArchiveError):
+        return "could not fetch source: archive rejected"
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"could not fetch source: GitHub answered HTTP {exc.code}"
+    return "could not fetch source: download failed"
+
+
 def fetch(job_id: str) -> None:
-    job = jobs.get_item(Key={"job_id": job_id})["Item"]
+    job = jobs.get_item(Key={"job_id": job_id}).get("Item")
+    if not job or job["status"] != FETCHING_SOURCE:
+        # A duplicate async delivery, or a job the reaper already failed.
+        log.info("job %s is not waiting for its source, skipping the fetch", job_id)
+        return
     try:
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "source.zip")
@@ -125,8 +160,8 @@ def fetch(job_id: str) -> None:
             validate_zip(path)
             s3.upload_file(path, BUCKET, job["source_key"], ExtraArgs={"ServerSideEncryption": "AES256"})
     except Exception as exc:
-        log.exception("could not fetch source for job %s", job_id)
-        write_error_report(job, f"could not fetch source: {exc}"[:500])
+        log.exception("could not fetch source for job %s", job_id)  # full detail stays in CloudWatch
+        write_error_report(job, fetch_failure(exc))
         return
     sqs.send_message(QueueUrl=QUEUE_URL, MessageBody=json.dumps(scan_message(job)))
     try:
@@ -140,7 +175,8 @@ def fetch(job_id: str) -> None:
 
 
 def handler(event, context):
+    if "requestContext" in event:  # an ALB request can never take the fetch path
+        return on_request(event)
     if "fetch" in event:
         fetch(event["fetch"]["job_id"])
-        return None
-    return on_request(event)
+    return None

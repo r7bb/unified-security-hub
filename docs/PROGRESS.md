@@ -41,6 +41,17 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Allen
+**Done**
+* Closed the console follow-ups from the PR #2 review. The session cookie is Secure only when `x-forwarded-proto` is `https`, so login over the HTTP load balancer keeps the cookie.
+* BFF segments must match `^[A-Za-z0-9_-]+$`, and the upstream URL has to stay on `/api/` of `API_BASE_URL`. POSTs require JSON and a matching `Origin`.
+* Sign-in compares password HMACs and stops an address after 8 failures in 10 minutes. Compose publishes `127.0.0.1` only. The BFF fetch times out after 15 seconds and returns 502 when the API is down.
+
+**Not yet verified:** a browser pass through the deployed ALB. B4 stays open. Rohit's API follow-ups are still his: `hmac.compare_digest` in `deps.py`, a narrower suppress error, and a test that every `/api` route requires the key.
+
+**Next for Rohit:** A2, then those `services/` follow-ups before A5.
+**Next for Allen:** B1 SAST worker.
+
 ### 2026-10-24, Rohit (with Claude), review of PR #2
 **Done**
 * Merged `main` into PR #2 twice to resolve conflicts with #1 and #3. The console decision is now D14, and `push_images.sh` keeps the bash 3.2 safe lookup and adds `web`.

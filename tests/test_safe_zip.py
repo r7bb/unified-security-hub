@@ -4,6 +4,7 @@ import os
 import stat
 import tempfile
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -23,7 +24,7 @@ def test_normal_archive_extracts():
     path = _zip({"app/main.py": b"print('hi')\n", "README.md": b"# demo\n"})
     with tempfile.TemporaryDirectory() as dest:
         assert extract_zip(path, dest) == 2
-        assert open(os.path.join(dest, "app/main.py")).read() == "print('hi')\n"
+        assert Path(dest, "app/main.py").read_text() == "print('hi')\n"
 
 
 @pytest.mark.parametrize("name", ["../evil.py", "a/../../evil.py", "/etc/passwd", "C:/win.ini", "..\\evil.py"])

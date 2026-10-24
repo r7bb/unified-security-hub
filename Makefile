@@ -1,4 +1,4 @@
-.PHONY: test lint build plan apply destroy images secrets
+.PHONY: test lint build state init plan apply destroy images secrets
 
 test:            ## unit and threat tests
 	python -m pytest -q
@@ -10,14 +10,20 @@ lint:
 build:           ## package Lambdas into build/
 	./scripts/build_lambdas.sh
 
-plan: build
-	terraform -chdir=infra/terraform init -upgrade
+state:           ## once per AWS account: create the Terraform state bucket (D19)
+	./scripts/bootstrap_state.sh
+
+init:            ## point Terraform at this account's state bucket
+	terraform -chdir=infra/terraform init -upgrade -input=false \
+	  -backend-config="bucket=ush-tfstate-$$(aws sts get-caller-identity --query Account --output text)"
+
+plan: build init
 	terraform -chdir=infra/terraform plan
 
-apply: build
+apply: build init
 	terraform -chdir=infra/terraform apply
 
-destroy:         ## run at the end of every Learner Lab session
+destroy: init    ## run at the end of every Learner Lab session; the state bucket stays
 	terraform -chdir=infra/terraform destroy
 
 images:

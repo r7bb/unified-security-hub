@@ -74,10 +74,12 @@ QUEUED ──claim──> STARTING ──task ARN saved──> RUNNING ──> C
 The reaper never writes job state. It writes the missing report as an error envelope, only if no report exists (an S3 conditional write), and the processor fails the scan through its normal path. So the processor is the one writer of outcomes, alerts and the PR status, and every outcome write is conditional on the scan not being finished yet. A report that arrives after the scan finished is logged and ignored.
 
 **Could one job start two scan tasks?** Today, yes, and that's a bug we found while answering this (A11):
+
 * SQS standard queues deliver at least once. Two copies can both read `QUEUED` and both call `RunTask`, because `dispatch()` checks status, launches, and only then writes `RUNNING`.
 * If the Lambda dies after `RunTask` but before the update, the message comes back and launches again.
 
 The fix (D17) has three parts:
+
 * Claim each scan with a conditional update from `QUEUED` to `STARTING` before calling `RunTask`, so only one delivery wins.
 * Pass `clientToken = "{job_id}:{scan_type}"` to `RunTask`, so a retry returns the same task.
 * Cap dispatcher concurrency on the event source mapping.
@@ -85,6 +87,7 @@ The fix (D17) has three parts:
 ### Where do workers live, and how do they reach AWS?
 
 Today they run in the default VPC's public subnets with a public IP, and reach ECR, S3 and CloudWatch Logs over the internet on port 443 (D4 phase 1). The target (D15):
+
 * Workers run in private subnets whose route tables have no internet route.
 * A Fargate task in a private subnet needs these endpoints:
   * ECR API and ECR Docker endpoints, to pull the image.
@@ -107,6 +110,7 @@ These are approximate `us-east-1` list prices; check the AWS pricing pages befor
 | NAT gateway, one AZ | about 0.045 USD | **about 33 USD** | Plus about 0.045 USD per GB; it also gives SAST the internet access we want to remove |
 
 Running full time, either option alone uses most of our 35 USD per month target. So:
+
 * Endpoints are created only when `enable_private_workers = true`, for demo and test sessions, and destroyed after.
 * Workers use one AZ.
 * We never create a NAT gateway.
@@ -118,12 +122,14 @@ Without the flag, workers keep today's public subnet setup at no fixed cost.
 Scans already in the pipeline do. After a job is queued, its path is SQS, the dispatcher Lambda, a Fargate task, S3, the processor Lambda, then DynamoDB, the GitHub status and SNS. None of those touch the API host.
 
 What stops today:
+
 * The dashboard.
 * New uploads and scans, and target registration.
 * GitHub webhooks. GitHub does not retry a failed delivery on its own, so a PR opened during the outage is never scanned unless someone redelivers it.
 * Any PR source zip still being downloaded in the background. That job is left in `FETCHING_SOURCE`.
 
 With D18:
+
 * The webhook moves to a Lambda behind the ALB, so PR gating needs no API host.
 * The API and console run as an ECS service that ECS restarts.
 * The sweep also fails jobs stuck in `FETCHING_SOURCE`.
@@ -145,6 +151,7 @@ The reaper's sweep scans the jobs table with a filter on unfinished statuses eve
 ### How does the dashboard learn a job's status?
 
 It polls `GET /api/scans/{job_id}` with TanStack Query (D20):
+
 * **Rate:** every 3 s while the job is in flight, slowing to 10 s after 2 minutes and 30 s after 10 minutes. Polling stops at `COMPLETED` or `FAILED`.
 * **Hidden tab:** polling pauses and resumes on focus.
 * **Closing the tab:** changes nothing. The job lives in DynamoDB and never depends on the browser. The PR status and the SNS email still arrive, and reopening the page reloads the current state.
@@ -154,6 +161,7 @@ It polls `GET /api/scans/{job_id}` with TanStack Query (D20):
 ### How would we trace a scan that never finished?
 
 `job_id` is the one shared ID (D21). It's already in the SQS message, the task environment, the S3 keys and the processor's lookups. To close the gaps:
+
 * **Logs:** every log line about a job contains its job ID (a UUID), so one CloudWatch Logs Insights search across the log groups shows the whole path.
 * **Task tags:** tasks get a `job_id` tag. Today `startedBy` is cut to 36 characters, which drops the end of the job ID.
 * **Trace script:** `scripts/trace_job.sh JOB_ID` prints the job item, each task's stop reason and exit code, the S3 objects, and the log lines.
@@ -187,6 +195,7 @@ It polls `GET /api/scans/{job_id}` with TanStack Query (D20):
 ### Where does the Terraform state live?
 
 Today it's nowhere shared. There's no backend block, so `terraform.tfstate` sits on the laptop of whoever ran `apply` (it's gitignored). D19 changes that:
+
 * **Where:** an S3 bucket `ush-tfstate-{account_id}`, versioned, encrypted, with public access blocked.
 * **Locking:** S3 native locking (`use_lockfile = true`). Terraform has deprecated the DynamoDB lock table.
 * **Lifecycle:** the bucket is created once by `scripts/bootstrap_state.sh`, outside the main stack, so `make destroy` never deletes it.

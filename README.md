@@ -10,7 +10,7 @@ A pull request webhook, a dashboard zip upload, or a registered API URL starts a
 
 ```text
 GitHub PR ┐                                         ┌ SAST worker (Fargate)    ┐
-Dashboard ┼→ ALB → EC2 API → SQS → Dispatcher Lambda ┤                          ├→ S3 reports → Processor Lambda ┬→ DynamoDB
+Dashboard ┼→ ALB → ECS API → SQS → Dispatcher Lambda ┤                          ├→ S3 reports → Processor Lambda ┬→ DynamoDB
           │          └ presigned S3 uploads  (DLQ)   └ Pentest worker (Fargate) ┘                                ├→ GitHub PR status
           └ registered API target                                                                              └→ SNS email
 ```
@@ -40,7 +40,9 @@ core/ush_core/        Shared pure Python library, fully unit tested. Both tracks
   lifecycle.py          NEW, OPEN, FIXED, REGRESSED, SUPPRESSED and the PR gate
   targets.py            pentest target URL safety and ownership tokens
   envelope.py           the raw report format workers write
-services/api/         FastAPI app for EC2 (REST API, webhook, presigned uploads)      [Rohit]
+services/api/         FastAPI app on ECS (REST API, presigned uploads)                [Rohit]
+services/webhook/     Lambda: GitHub PR webhook behind the ALB, fetches the PR source [Rohit]
+services/reaper/      Lambda: ends crashed, stuck or overrunning scans                [Rohit]
 services/dispatcher/  Lambda: SQS to ECS RunTask with a concurrency cap               [Rohit]
 services/processor/   Lambda: S3 report to SARIF, lifecycle, gate, GitHub, SNS        [Rohit]
 workers/sast/         SAST Fargate image (stub)                                        [Allen]
@@ -64,7 +66,7 @@ make test                      # unit and threat tests
 # AWS Learner Lab: start the lab, paste credentials into ~/.aws/credentials
 cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
 make secrets                   # webhook secret, API key, GitHub token into SSM
-make plan && make apply        # pipeline only; set enable_api = true for EC2 + ALB
+make plan && make apply        # pipeline only; set enable_api = true for the ALB and API service
 make images                    # build and push worker and API images to ECR
 make destroy                   # end of every session, Learner Lab credits are limited
 ```

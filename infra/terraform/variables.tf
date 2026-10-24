@@ -25,14 +25,27 @@ variable "upload_retention_days" {
 }
 
 variable "enable_api" {
-  description = "Create EC2 + ALB. Keep false while building the pipeline to save credits."
+  description = "Create the ALB and the API and console ECS service. Keep false while building the pipeline to save credits."
   type        = bool
   default     = false
 }
 
-variable "api_instance_type" {
-  type    = string
-  default = "t3.small"
+# One Fargate task with the API and console containers (D18). 0.5 vCPU and 1 GB plus the task's public
+# IPv4 address is about 21.50 USD a month while running (a t3.small with its IPv4 was about 15 USD);
+# keep desired_count at 1 except for a demo. Raise memory to 2048 if the console runs out.
+variable "service_cpu" {
+  type    = number
+  default = 512
+}
+
+variable "service_memory" {
+  type    = number
+  default = 1024
+}
+
+variable "service_desired_count" {
+  type    = number
+  default = 1
 }
 
 variable "image_tag" {
@@ -68,4 +81,36 @@ variable "session_secret_param" {
 variable "dashboard_password_param" {
   type    = string
   default = "/ush/dashboard_password"
+}
+
+# Each worker's own time box (docs/DECISIONS.md D16). The reaper stops tasks that overrun it.
+variable "scan_timeout_seconds" {
+  type = map(number)
+  default = {
+    sast    = 600
+    pentest = 1800
+  }
+}
+
+# Network (docs/DECISIONS.md D15)
+variable "vpc_cidr" {
+  type    = string
+  default = "10.20.0.0/16"
+}
+
+variable "azs" {
+  type    = list(string)
+  default = ["us-east-1a", "us-east-1b"]
+}
+
+variable "enable_private_workers" {
+  description = "Run scan workers in a private subnet behind ECR, Logs and S3 endpoints. The interface endpoints cost about 22 USD a month if left on, so enable it for demo and test sessions only."
+  type        = bool
+  default     = false
+}
+
+variable "pentest_target_ports" {
+  description = "Ports the pentest worker may reach in the private subnets when private (Juice Shop listens on 3000)."
+  type        = list(number)
+  default     = [3000]
 }

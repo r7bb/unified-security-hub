@@ -1,0 +1,8 @@
+// markdownlint settings for this repo (VS Code extension and markdownlint-cli2).
+{
+  "default": true,
+  // Docs keep one paragraph per line, so line length is not checked.
+  "MD013": false,
+  // Every session log entry has its own "Done" heading; only repeats under the same parent are errors.
+  "MD024": { "siblings_only": true }
+}

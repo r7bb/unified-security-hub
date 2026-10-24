@@ -12,8 +12,10 @@ from urllib.parse import unquote_plus
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from ush_core.fingerprint import fingerprint
+from ush_core.jobs import COMPLETED, FAILED, TERMINAL, job_outcome
 from ush_core.lifecycle import Status, diff, evaluate_gate
 from ush_core.normalize import parse_envelope, to_sarif
 
@@ -90,8 +92,10 @@ def process(bucket: str, key: str) -> None:
     job = jobs.get_item(Key={"job_id": job_id}).get("Item")
     if not job:
         raise RuntimeError(f"report for unknown job {job_id}")
-    if job.get("scan_status", {}).get(scan_type) == "COMPLETED":
-        log.info("job %s %s already processed, skipping duplicate event", job_id, scan_type)
+    state = job.get("scan_status", {}).get(scan_type)
+    if state in TERMINAL:
+        # Duplicate S3 event, or a worker report arriving after the reaper's error report (D16).
+        log.info("job %s %s is already %s, ignoring this report", job_id, scan_type, state)
         return
 
     envelope = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
@@ -112,15 +116,10 @@ def process(bucket: str, key: str) -> None:
 
     counts = {s.value: sum(1 for fp, st in statuses.items() if st == s and fp in current) for s in Status}
     counts["FIXED"] = sum(1 for st in statuses.values() if st == Status.FIXED)
-    jobs.update_item(
-        Key={"job_id": job_id},
-        UpdateExpression="SET scan_status.#t = :c, results.#t = :r, updated_at = :u",
-        ExpressionAttributeNames={"#t": scan_type},
-        ExpressionAttributeValues={":c": "COMPLETED", ":u": now(), ":r": {
+    if not finish_scan(job_id, scan_type, COMPLETED, "results", {
             "counts": counts, "gate_passed": gate.passed, "blocking": gate.blocking,
-            "sarif_key": f"reports/{job_id}/{scan_type}.sarif.json"}},
-    )
-    finish_job_if_done(job_id)
+            "sarif_key": f"reports/{job_id}/{scan_type}.sarif.json"}):
+        return
 
     if job.get("source") == "github" and scan_type == "sast":
         report_to_github(job, gate, counts)
@@ -130,23 +129,40 @@ def process(bucket: str, key: str) -> None:
                             f"Review: {DASHBOARD_URL}/scans/{job_id}")
 
 
+def finish_scan(job_id: str, scan_type: str, outcome: str, field: str, value) -> bool:
+    """Move a scan to COMPLETED or FAILED unless it already finished. False means another report won."""
+    try:
+        jobs.update_item(
+            Key={"job_id": job_id},
+            UpdateExpression=f"SET scan_status.#t = :o, {field}.#t = :v, updated_at = :u",
+            ConditionExpression="NOT scan_status.#t IN (:c, :f)",
+            ExpressionAttributeNames={"#t": scan_type},
+            ExpressionAttributeValues={":o": outcome, ":v": value, ":u": now(), ":c": COMPLETED, ":f": FAILED},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        log.info("job %s %s finished while this report was processed, leaving it", job_id, scan_type)
+        return False
+    finish_job_if_done(job_id)
+    return True
+
+
 def finish_job_if_done(job_id: str) -> None:
     job = jobs.get_item(Key={"job_id": job_id})["Item"]
-    states = set(job.get("scan_status", {}).values())
-    if states <= {"COMPLETED", "FAILED"}:
+    outcome = job_outcome(job.get("scan_status", {}))
+    if outcome:
         jobs.update_item(Key={"job_id": job_id}, UpdateExpression="SET #s = :s",
-                         ExpressionAttributeNames={"#s": "status"},
-                         ExpressionAttributeValues={":s": "FAILED" if "FAILED" in states else "COMPLETED"})
+                         ExpressionAttributeNames={"#s": "status"}, ExpressionAttributeValues={":s": outcome})
 
 
 def mark_failed(job: dict, scan_type: str, error: str) -> None:
-    jobs.update_item(Key={"job_id": job["job_id"]},
-                     UpdateExpression="SET scan_status.#t = :f, errors.#t = :e",
-                     ExpressionAttributeNames={"#t": scan_type},
-                     ExpressionAttributeValues={":f": "FAILED", ":e": str(error)[:500]})
-    finish_job_if_done(job["job_id"])
+    if not finish_scan(job["job_id"], scan_type, FAILED, "errors", str(error)[:500]):
+        return
     sns.publish(TopicArn=TOPIC_ARN, Subject=f"[USH] scan failed: {job['project']}"[:100],
                 Message=f"Job {job['job_id']} {scan_type} failed: {error}")
+    if job.get("source") == "github" and scan_type == "sast":
+        report_failure_to_github(job, error)
 
 
 def report_to_github(job: dict, gate, counts: dict) -> None:
@@ -161,6 +177,16 @@ def report_to_github(job: dict, gate, counts: dict) -> None:
             github_client.post_pr_comment(job["repo"], int(job["pr_number"]), token, body)
     except Exception:
         log.exception("could not post GitHub status for job %s", job["job_id"])
+
+
+def report_failure_to_github(job: dict, error: str) -> None:
+    """A failed scan must not leave the PR waiting on a status that never comes."""
+    try:
+        link = f"{DASHBOARD_URL}/scans/{job['job_id']}" if DASHBOARD_URL else None
+        github_client.post_commit_status(job["repo"], job["commit_sha"], github_token(), False,
+                                         f"scan failed: {error}", link)
+    except Exception:
+        log.exception("could not post GitHub failure status for job %s", job["job_id"])
 
 
 def handler(event, context):

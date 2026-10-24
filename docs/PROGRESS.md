@@ -41,6 +41,19 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), A7 reaper
+**Done**
+* New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute schedule. When a task stops without a report (crash, out of memory, failed start, exit 0 without writing), or a scan overruns its time box, sits in `STARTING`, or its job sits in `FETCHING_SOURCE`, the reaper writes an error envelope to the report key, only if none exists (S3 `IfNoneMatch`). Overrunning tasks are stopped first.
+* The processor stays the only writer of scan outcomes. `COMPLETED` and `FAILED` are final (conditional writes), late reports are ignored, and a failed PR scan now sets a failing GitHub status instead of leaving the PR waiting.
+* `core/ush_core/jobs.py` holds the state rules (terminal states, job outcome, stop reasons, overdue scans) with plain unit tests. The dispatcher passes `SCAN_TIMEOUT_SECONDS` to each worker from `var.scan_timeout_seconds`.
+* Terraform: `reaper.tf` with two EventBridge rules. C1 has the time box rule, the build script packages the reaper.
+* Design change from #6: the reaper writes error reports instead of setting `FAILED` itself, and the sweep scans the jobs table with a filter instead of a sparse index (cheap at our size). I will update ARCHITECTURE.md and D16 in #6 to match.
+
+**Not yet verified:** on AWS (EventBridge delivery, `StopTask`, S3 `IfNoneMatch` on the real bucket). The A7 acceptance check needs a deployed stack.
+
+**Next for Rohit:** A10 remote state.
+**Handoff for Allen:** workers must honour `SCAN_TIMEOUT_SECONDS` (C1): stop, write an envelope with `error`, exit 0. Without it the reaper still ends the scan, 5 minutes later and with a less useful message.
+
 ### 2026-10-24, Rohit (with Claude), A11 one task per scan
 **Done**
 * The dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` (recording `started_at`) and only the delivery that wins calls `RunTask`. A delivery that loses the claim, or finds a fresh `STARTING` scan, leaves it to the owner. A `STARTING` scan older than `RETRY_STARTING_AFTER` (120 s, more than the Lambda timeout and less than the SQS visibility timeout) means the owner died, so `RunTask` is retried with the same `clientToken = "{job_id}:{scan_type}"`. `STARTING` to `RUNNING` is conditional, and an unexpected state is logged as a warning.

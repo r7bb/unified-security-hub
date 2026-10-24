@@ -1,0 +1,66 @@
+"""Scan and job states, and when a scan has run too long (docs/DECISIONS.md D16).
+
+Per scan: QUEUED, STARTING, RUNNING, then COMPLETED or FAILED. Terminal states never
+change. The reaper Lambda uses these rules to fail scans that crashed, never started,
+or ran past their time box; the processor uses them to finish a job.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+QUEUED, STARTING, RUNNING, COMPLETED, FAILED = "QUEUED", "STARTING", "RUNNING", "COMPLETED", "FAILED"
+IN_FLIGHT = frozenset({STARTING, RUNNING})
+TERMINAL = frozenset({COMPLETED, FAILED})
+FETCHING_SOURCE = "FETCHING_SOURCE"
+
+
+@dataclass(frozen=True)
+class Timeouts:
+    scan: dict[str, int]  # seconds per scan type, the worker's own time box
+    grace: int  # extra seconds before the reaper stops a task that ignored its time box
+    start: int  # seconds a scan may stay STARTING
+    fetch: int  # seconds a job may stay FETCHING_SOURCE
+
+
+def job_outcome(scan_status: dict[str, str]) -> str | None:
+    """COMPLETED or FAILED once every scan has finished, otherwise None."""
+    states = set(scan_status.values())
+    if not states or not states <= TERMINAL:
+        return None
+    return FAILED if FAILED in states else COMPLETED
+
+
+def stop_reason(detail: dict) -> str:
+    """A readable reason from the detail of an ECS Task State Change event."""
+    container = (detail.get("containers") or [{}])[0]
+    code = detail.get("stopCode", "unknown")
+    exit_code = container.get("exitCode")
+    head = f"task stopped ({code}, exit code {exit_code})" if exit_code is not None else f"task stopped ({code})"
+    why = detail.get("stoppedReason") or container.get("reason")
+    return f"{head}: {why}" if why else head
+
+
+def _age(timestamp: str, now: datetime) -> float:
+    return (now - datetime.fromisoformat(timestamp)).total_seconds()
+
+
+def overdue(job: dict, now: datetime, limits: Timeouts) -> list[tuple[str, str, str | None]]:
+    """Scans the reaper should fail now, as (scan_type, reason, task ARN to stop or None)."""
+    if job.get("status") == FETCHING_SOURCE:
+        if _age(job["updated_at"], now) > limits.fetch:
+            reason = f"source download did not finish within {limits.fetch} s"
+            return [(t, reason, None) for t, s in job.get("scan_status", {}).items() if s not in TERMINAL]
+        return []
+
+    found = []
+    for scan_type, state in job.get("scan_status", {}).items():
+        started = job.get("started_at", {}).get(scan_type)
+        if state not in IN_FLIGHT or not started:
+            continue
+        age = _age(started, now)
+        if state == STARTING and age > limits.start:
+            found.append((scan_type, f"task did not start within {limits.start} s", None))
+        elif state == RUNNING and age > limits.scan[scan_type] + limits.grace:
+            reason = f"ran past its time box of {limits.scan[scan_type]} s"
+            found.append((scan_type, reason, job.get("task_arns", {}).get(scan_type)))
+    return found

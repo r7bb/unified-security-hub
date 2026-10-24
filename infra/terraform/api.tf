@@ -87,9 +87,9 @@ resource "aws_instance" "api" {
     docker run -d --name ush-web --network ush --restart unless-stopped -p 3000:3000 \
       --log-driver awslogs --log-opt awslogs-region=${var.region} --log-opt awslogs-group=${aws_cloudwatch_log_group.workers["web"].name} \
       -e API_BASE_URL=http://ush-api:8000 \
-      -e API_KEY="$$API_KEY" \
-      -e DASHBOARD_PASSWORD="$$DASH_PASSWORD" \
-      -e SESSION_SECRET="$$SESSION_SECRET" \
+      -e API_KEY="$API_KEY" \
+      -e DASHBOARD_PASSWORD="$DASH_PASSWORD" \
+      -e SESSION_SECRET="$SESSION_SECRET" \
       ${aws_ecr_repository.repo["web"].repository_url}:${var.image_tag}
   EOT
 

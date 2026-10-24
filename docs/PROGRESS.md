@@ -41,6 +41,21 @@ The two tracks meet only at the contracts in [CONTRACTS.md](CONTRACTS.md). Allen
 
 ## Session log
 
+### 2026-10-24, Rohit (with Claude), review of PR #2
+**Done**
+* Merged `main` into PR #2 twice to resolve conflicts with #1 and #3. The console decision is now D14, and `push_images.sh` keeps the bash 3.2 safe lookup and adds `web`.
+* Python review: the router split is behavior preserving. Routes, methods, status codes, auth dependencies and the OpenAPI schema match the old `main.py`.
+* Security review found a high severity bug, now fixed: the `ush-web` container in `infra/terraform/api.tf` used `"$$API_KEY"`, `"$$DASH_PASSWORD"` and `"$$SESSION_SECRET"`. Terraform leaves `$$` alone and bash turns it into its PID, so the console password and session secret would have been guessable and the API key wrong. Now single `$`, and `terraform validate` passes.
+
+**Not yet verified:** the console on a deployed ALB (needs A5).
+
+**Next for Rohit:** A2. Follow ups in `services/`: compare the API key with `hmac.compare_digest` and fail closed when it is missing (`deps.py`); narrow the catch all in `findings.suppress`; add a test that every `/api/*` route requires the API key.
+**Handoff for Allen** (console hardening from the review, needed before A5 turns the ALB on):
+* `app/login/session/route.ts` sets a Secure cookie whenever `NODE_ENV` is production. Over the HTTP ALB (D5) browsers drop it, so login loops back to `/login`. Make it configurable or follow `x-forwarded-proto`.
+* `app/bff/[...path]/route.ts`: allowlist each path segment (for example `^[A-Za-z0-9_-]+$`) and check the final URL still starts with `/api/` on the API origin, so encoded `..` cannot reach `/docs` or `/openapi.json` with the key attached.
+* Login has no rate limit. Add a small per IP counter or delay on 401.
+* Cheap extras: require JSON content type and a matching `Origin` on BFF POSTs, compare password HMACs instead of returning early on length, bind compose ports to `127.0.0.1`, add a timeout and error handling to the BFF upstream fetch.
+
 ### 2026-10-23, Allen
 **Done**
 * Split the FastAPI app into routers under `services/api/app/routers/`. `store.py` is still the only AWS client.

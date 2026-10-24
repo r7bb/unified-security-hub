@@ -48,6 +48,19 @@ docker build -f workers/sast/Dockerfile -t ush-sast .
 docker build -f workers/pentest/Dockerfile -t ush-pentest .
 ```
 
+## Private workers (demo and test sessions)
+
+`enable_private_workers = true` in `terraform.tfvars` moves the scan workers
+into a private subnet with no internet route (D15). They reach ECR, S3 and
+CloudWatch Logs through VPC endpoints. The three interface endpoints cost about
+0.03 USD per hour together, roughly 22 USD a month if left on, so turn the flag
+on for the session that needs it and `make destroy` afterwards. The S3 gateway
+endpoint is free and always present. If Learner Lab refuses to create an
+interface endpoint, set the flag back to false; everything else still works.
+
+To check it: run a SAST scan with the flag on, then confirm from the task logs
+that `github.com` is unreachable while the scan still completes.
+
 ## After the session
 
 ```bash

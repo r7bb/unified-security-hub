@@ -31,6 +31,8 @@ QUEUE_URL = os.environ["QUEUE_URL"]
 JOBS_TABLE = os.environ["JOBS_TABLE"]
 BUCKET = os.environ["BUCKET"]
 SUBNETS = os.environ["SUBNETS"].split(",")
+# DISABLED in the private subnets, where workers reach AWS through VPC endpoints (docs/DECISIONS.md D15).
+ASSIGN_PUBLIC_IP = os.environ.get("ASSIGN_PUBLIC_IP", "ENABLED")
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_SCANS", "4"))
 MAX_DEFERRALS = int(os.environ.get("MAX_DEFERRALS", "20"))
 # Longer than the Lambda timeout and shorter than the SQS visibility timeout (infra/terraform).
@@ -88,7 +90,7 @@ def launch(msg: dict, scan_type: str) -> str:
         clientToken=f"{msg['job_id']}:{scan_type}",
         startedBy=f"ush-{msg['job_id']}"[:36],
         networkConfiguration={"awsvpcConfiguration": {
-            "subnets": SUBNETS, "securityGroups": [cfg["sg"]], "assignPublicIp": "ENABLED"}},
+            "subnets": SUBNETS, "securityGroups": [cfg["sg"]], "assignPublicIp": ASSIGN_PUBLIC_IP}},
         overrides={"containerOverrides": [{"name": cfg["container"], "environment": env}]},
     )
     if resp.get("failures") or not resp.get("tasks"):

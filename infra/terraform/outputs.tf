@@ -29,3 +29,12 @@ output "dashboard_url" {
 output "webhook_url" {
   value = try("http://${aws_lb.api[0].dns_name}/webhooks/github", "")
 }
+
+output "vpc_id" {
+  value = aws_vpc.main.id
+}
+
+output "private_subnet_ids" {
+  description = "For Juice Shop and anything else that must stay private (D13, D15)"
+  value       = aws_subnet.private[*].id
+}

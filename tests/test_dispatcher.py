@@ -197,3 +197,15 @@ def test_the_worker_gets_its_time_box(dispatcher):
     dispatcher.dispatch(_message())
     env = {e["name"]: e["value"] for e in dispatcher.ecs.calls[0]["overrides"]["containerOverrides"][0]["environment"]}
     assert env["SCAN_TIMEOUT_SECONDS"] == "600"
+
+
+def test_tasks_get_a_public_ip_only_outside_the_private_subnets(dispatcher, monkeypatch):
+    dispatcher.dispatch(_message())
+    network = dispatcher.ecs.calls[0]["networkConfiguration"]["awsvpcConfiguration"]
+    assert network["assignPublicIp"] == "ENABLED" and network["subnets"] == ["subnet-a", "subnet-b"]
+
+    monkeypatch.setattr(dispatcher, "ASSIGN_PUBLIC_IP", "DISABLED")
+    dispatcher.jobs.put_item(Item={"job_id": JOB_ID, "status": "QUEUED", "scan_status": {"sast": "QUEUED"},
+                                   "task_arns": {}, "started_at": {}})
+    dispatcher.dispatch(_message())
+    assert dispatcher.ecs.calls[1]["networkConfiguration"]["awsvpcConfiguration"]["assignPublicIp"] == "DISABLED"

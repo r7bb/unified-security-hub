@@ -16,7 +16,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `docs/DECISIONS.md` | Design choices and open questions (D1 to D21) | Both |
 | `docs/THREAT_MODEL.md` | The STRIDE table from the slides, mapped to code and tests | Both |
 | `core/ush_core/` | Shared Python library, no AWS calls, 40 passing tests: safe zip, webhook check, fingerprints, parsers, SARIF, lifecycle, PR gate, target safety | Shared |
-| `services/api/` | FastAPI app for EC2: scans, uploads, findings, targets, GitHub webhook | Rohit |
+| `services/api/` | FastAPI app on ECS: scans, uploads, findings, targets | Rohit |
 | `services/dispatcher/` | Lambda that takes jobs from SQS and starts Fargate scans, with a concurrency cap | Rohit |
 | `services/processor/` | Lambda that turns reports into findings, runs the gate, posts to GitHub, sends email | Rohit |
 | `infra/terraform/` | The whole AWS stack as code, built for Learner Lab (uses LabRole) | Rohit |
@@ -40,7 +40,7 @@ Install these if you do not have them (check with the command on the right):
 | Docker Desktop | `docker --version` |
 | Terraform | `terraform -version` |
 | AWS CLI v2 | `aws --version` |
-| Claude Code | `claude --version` (install guide: https://docs.claude.com/en/docs/claude-code/overview) |
+| Claude Code | `claude --version` (install guide: <https://docs.claude.com/en/docs/claude-code/overview>) |
 
 Then log in to GitHub once:
 
@@ -50,13 +50,15 @@ gh auth login        # choose GitHub.com, HTTPS, log in with browser
 
 ## Part 3. Create the repo (Rohit)
 
-**Step 1. Unzip and enter the folder**
+### Step 1. Unzip and enter the folder
+
 ```bash
 unzip unified-security-hub.zip
 cd unified-security-hub
 ```
 
-**Step 2. Check the tests pass on your machine**
+### Step 2. Check the tests pass on your machine
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
@@ -64,35 +66,44 @@ pip install -r requirements-dev.txt
 make test                          # expect 40 passed
 ```
 
-**Step 3. Make the first commit**
+### Step 3. Make the first commit
+
 ```bash
 git init -b main
 git add .
 git commit -m "A0: project scaffold"
 ```
 
-**Step 4. Create the GitHub repo and push**
+### Step 4. Create the GitHub repo and push
+
 ```bash
 gh repo create r7bb/unified-security-hub --private --source . --push
 ```
+
 (Or on github.com: New repository, name `unified-security-hub`, private, no README. Then run the `git remote add origin ...` and `git push -u origin main` lines GitHub shows you.)
 
-**Step 5. Add Allen**
+### Step 5. Add Allen
+
 ```bash
 gh repo edit r7bb/unified-security-hub --add-collaborator all3n2601
 ```
+
 If that flag is not available in your gh version:
+
 ```bash
 gh api -X PUT repos/r7bb/unified-security-hub/collaborators/all3n2601 -f permission=push
 ```
+
 Allen gets an email invite and must accept it.
 
 **Step 6. Look at the Actions tab on GitHub.** CI runs on the first push. The Terraform job may fail on formatting or validation. That is expected and is exactly what task A1 fixes.
 
-**Step 7. Start Claude Code in the repo folder**
+### Step 7. Start Claude Code in the repo folder
+
 ```bash
 claude
 ```
+
 First prompt:
 > I'm Rohit. Read AGENTS.md and docs/PROGRESS.md, then start task A1.
 
@@ -113,6 +124,7 @@ pip install -r requirements-dev.txt
 make test
 claude
 ```
+
 First prompt:
 > I'm Allen. Read AGENTS.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 

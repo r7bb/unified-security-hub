@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf build && mkdir -p build
-for fn in dispatcher processor; do
+for fn in dispatcher processor reaper webhook; do
   mkdir -p "build/$fn"
   cp services/$fn/*.py "build/$fn/"
   cp -r core/ush_core "build/$fn/ush_core"

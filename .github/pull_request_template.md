@@ -1,3 +1,4 @@
+<!-- markdownlint-disable-file MD041 -->
 ## Change and purpose
 
 <!-- Task id from docs/PROGRESS.md, the problem, and the resulting behavior. -->

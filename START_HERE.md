@@ -11,7 +11,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `README.md` | Project overview, architecture, repo map, quick start | Anyone |
 | `docs/PROGRESS.md` | **The tracker.** Task list for you (A0 to A9) and Allen (B1 to B6) with acceptance checks, plus a session log of what was done and what is next | Both, every session |
 | `docs/CONTRACTS.md` | The interfaces between your track and Allen's (worker inputs, report format, tables, API). Change only together | Both |
-| `docs/DECISIONS.md` | Design choices and open questions (D1 to D11) | Both |
+| `docs/DECISIONS.md` | Design choices and open questions (D1 to D13) | Both |
 | `docs/THREAT_MODEL.md` | The STRIDE table from the slides, mapped to code and tests | Both |
 | `core/ush_core/` | Shared Python library, no AWS calls, 40 passing tests: safe zip, webhook check, fingerprints, parsers, SARIF, lifecycle, PR gate, target safety | Shared |
 | `services/api/` | FastAPI app for EC2: scans, uploads, findings, targets, GitHub webhook | Rohit |
@@ -100,6 +100,8 @@ Claude Code will run the tests, fix lint and Terraform issues, and update the se
 
 ## Part 4. What Allen does
 
+First accept the repo invite from the GitHub email, or at <https://github.com/r7bb/unified-security-hub/invitations>. Then:
+
 ```bash
 gh auth login
 gh repo clone r7bb/unified-security-hub
@@ -110,13 +112,13 @@ make test
 claude
 ```
 First prompt:
-> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md and docs/CONTRACTS.md, then start task B1.
+> I'm Allen. Read CLAUDE.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 
-B1 is local Docker work, so Allen does not need AWS until B3.
+B1 is local Docker work, so Allen does not need AWS until B3. Read D12 in `docs/DECISIONS.md` first: B1 starts by getting the course provided `sast/` scanner and adding its parser.
 
 ## Part 5. Working together without conflicts
 
-* Each of you works on a branch: `git checkout -b rohit/a1` or `allen/b1`. Push and open a PR into `main`, the other one glances at it and merges.
+* Nothing goes straight to `main`. Each of you works on a branch: `git checkout -b rohit/a1` or `allen/b1`. Push and open a PR into `main`. Merge only after CI is green and the PR has been reviewed.
 * Before starting a session: `git checkout main && git pull`, then branch.
 * `docs/PROGRESS.md` is edited by both. If you get a merge conflict there, keep both log entries (newest on top).
 * Anything that changes `docs/CONTRACTS.md`: message the other person first.

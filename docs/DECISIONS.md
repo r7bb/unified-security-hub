@@ -43,10 +43,11 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
 
 **D16 Every scan reaches an end state.** Per scan: `QUEUED`, `STARTING`, `RUNNING`, then `COMPLETED` or `FAILED`. Terminal states never change: every write is conditional on the scan still being `STARTING` or `RUNNING`.
 * Workers time box themselves with `SCAN_TIMEOUT_SECONDS` (SAST 600, pentest 1800) and write an error envelope when it runs out.
-* A reaper Lambda owns every other failure:
-  * ECS `STOPPED` events with a non zero exit, a failure to start, or an exit 0 without a report mark the scan FAILED.
-  * A sweep every 5 minutes stops and fails scans past their time box plus a margin, scans stuck in `STARTING`, and jobs stuck in `FETCHING_SOURCE`.
-* Changes C1 (timeout variable) and C4 (`STARTING`, `in_flight`, `started_at`, sparse index `by_in_flight`) when built.
+* A reaper Lambda covers every other failure by writing the missing report as an error envelope, only if none exists:
+  * ECS `STOPPED` events for a task that left no report (crash, out of memory, failure to start, exit 0 without writing).
+  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, and jobs stuck in `FETCHING_SOURCE`. It scans the jobs table with a filter; no extra index at our size.
+* The processor stays the one writer of outcomes, alerts and PR statuses, so every failure looks the same downstream.
+* Changes C1 (`SCAN_TIMEOUT_SECONDS`) and C4 (`STARTING`, `started_at`).
 
 **D17 One task per scan.** Before calling `RunTask`, the dispatcher claims the scan with a conditional update from `QUEUED` to `STARTING`; only one delivery of a message can win. `RunTask` gets `clientToken = "{job_id}:{scan_type}"`, so a retry after a crash returns the same task. The SQS event source mapping uses `maximum_concurrency = 2`. That is not reserved concurrency: throttled SQS invocations count as receives and could push good jobs to the dead letter queue. The cap may then overshoot by one task, which is acceptable.
 
@@ -63,7 +64,7 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
 **D20 Dashboard status by polling.** The job page polls `GET /api/scans/{job_id}` every 3 s while the job is in flight, slows to 10 s after 2 minutes and 30 s after 10 minutes, and stops at `COMPLETED` or `FAILED`. It does not poll in a hidden tab and refetches on focus. The job never depends on the browser; GitHub status and SNS email cover closed tabs. No WebSockets.
 
 **D21 Tracing by job ID.** `job_id` is the correlation ID everywhere.
-* Every component logs JSON with a `job_id` field.
+* Every log line about a job contains its job ID, so a Logs Insights text search across the log groups traces it (no JSON logging needed).
 * Tasks carry a `job_id` tag, because `startedBy` cuts the ID at 36 characters.
 * `scripts/trace_job.sh` shows the job item, task stop reasons, S3 objects and log lines for one job.
 * Alarms (A8), all to SNS:

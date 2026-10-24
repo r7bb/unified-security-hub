@@ -11,6 +11,7 @@ resource "aws_lambda_function" "webhook" {
   role             = local.lab_role_arn
   runtime          = "python3.12"
   handler          = "handler.handler"
+  depends_on       = [aws_cloudwatch_log_group.lambda] # monitoring.tf
   filename         = data.archive_file.webhook.output_path
   source_code_hash = data.archive_file.webhook.output_base64sha256
   timeout          = 120 # the async fetch downloads and checks the PR zip

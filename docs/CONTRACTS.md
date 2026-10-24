@@ -86,7 +86,7 @@ reports/{job_id}/{type}.sarif.json    written by the processor
 
 ## C6 REST API for the dashboard
 
-All `/api` routes need header `X-API-Key` when the API key parameter is set.
+All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If the API has no key configured (no `API_KEY_PARAM`, and no `API_KEY` for a local run), every `/api` route returns 503. `/health` and `/webhooks/github` do not use the key.
 
 | Method and path | Purpose |
 |---|---|

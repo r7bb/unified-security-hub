@@ -8,7 +8,7 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D3 Lifecycle baseline.** Compare against the latest state of the same project and branch. If the branch has no history (first scan of a new PR branch), use the PR base branch, so old debt on main does not fail a fresh PR.
 
-**D4 SAST egress.** Goal: no internet for SAST tasks. Phase 1 (now): default VPC public subnets, security group allows only outbound 443 (needed for ECR, S3, Logs without NAT). Phase 2 (A9): private subnets with an S3 gateway endpoint (free) and ECR api, ECR dkr and CloudWatch Logs interface endpoints (small hourly cost, so create them only for demo sessions). GitHub code is fetched by the API on EC2, never by workers. **Open:** confirm interface endpoints are allowed in Learner Lab.
+**D4 SAST egress.** Goal: no internet for SAST tasks. Phase 1 (now): default VPC public subnets, security group allows only outbound 443 (needed for ECR, S3, Logs without NAT). Phase 2 (A9): private subnets with an S3 gateway endpoint (free) and ECR api, ECR dkr and CloudWatch Logs interface endpoints (small hourly cost, so create them only for demo sessions). GitHub code is fetched by the webhook Lambda (D18), never by workers. **Open:** confirm interface endpoints are allowed in Learner Lab.
 
 **D5 HTTP on the ALB.** Learner Lab gives us no domain, so no ACM certificate. HTTP for development; mention in the report that production uses an HTTPS listener with ACM. **Open:** try a self signed cert imported into ACM for the demo.
 

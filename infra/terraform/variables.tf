@@ -25,14 +25,26 @@ variable "upload_retention_days" {
 }
 
 variable "enable_api" {
-  description = "Create EC2 + ALB. Keep false while building the pipeline to save credits."
+  description = "Create the ALB and the API and console ECS service. Keep false while building the pipeline to save credits."
   type        = bool
   default     = false
 }
 
-variable "api_instance_type" {
-  type    = string
-  default = "t3.small"
+# One Fargate task with the API and console containers (D18). 0.5 vCPU and 1 GB is about 18 USD a month
+# while running; keep desired_count at 1 except for a demo.
+variable "service_cpu" {
+  type    = number
+  default = 512
+}
+
+variable "service_memory" {
+  type    = number
+  default = 1024
+}
+
+variable "service_desired_count" {
+  type    = number
+  default = 1
 }
 
 variable "image_tag" {

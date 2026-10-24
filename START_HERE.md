@@ -16,7 +16,7 @@ A step by step guide for Rohit to go from this zip to a shared GitHub repo that 
 | `docs/DECISIONS.md` | Design choices and open questions (D1 to D14) | Both |
 | `docs/THREAT_MODEL.md` | The STRIDE table from the slides, mapped to code and tests | Both |
 | `core/ush_core/` | Shared Python library, no AWS calls, 40 passing tests: safe zip, webhook check, fingerprints, parsers, SARIF, lifecycle, PR gate, target safety | Shared |
-| `services/api/` | FastAPI app for EC2: scans, uploads, findings, targets, GitHub webhook | Rohit |
+| `services/api/` | FastAPI app on ECS: scans, uploads, findings, targets | Rohit |
 | `services/dispatcher/` | Lambda that takes jobs from SQS and starts Fargate scans, with a concurrency cap | Rohit |
 | `services/processor/` | Lambda that turns reports into findings, runs the gate, posts to GitHub, sends email | Rohit |
 | `infra/terraform/` | The whole AWS stack as code, built for Learner Lab (uses LabRole) | Rohit |

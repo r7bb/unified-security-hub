@@ -32,8 +32,10 @@ make images    # ECR images for sast, pentest, and api
 ```
 
 `make plan` and `make apply` run `build` first. CI validates Terraform with
-`init -backend=false` and does not apply. When `enable_api` is true, the same
-instance runs the API on port 8000 and the Next.js console on port 3000.
+`init -backend=false` and does not apply. When `enable_api` is true, one ECS
+Fargate task runs the API on port 8000 and the Next.js console on port 3000
+(D18). ECS starts a new task if it stops. The console's secrets come from SSM
+through the task definition.
 `make secrets` must already have written `/ush/dashboard_password` and
 `/ush/session_secret`. `make images` pushes the `web` image with the others.
 
@@ -60,4 +62,4 @@ too. If you ever applied with local state, run
 Stop there. A NAT gateway, interface VPC endpoints, or a larger instance adds
 fixed hourly cost. Record that choice in `docs/DECISIONS.md` before adding it.
 The cost shape in the proposal is about $35 per month, almost all of it the
-`t3.small` and the load balancer.
+API and console service and the load balancer.

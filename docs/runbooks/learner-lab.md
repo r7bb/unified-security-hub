@@ -66,6 +66,22 @@ allows our artifacts bucket and ECR's layer bucket.
 A private pentest still needs D13 settled: `validate_target_url` blocks private
 addresses, so it has no valid target until the VPC allowlist lands with tests.
 
+## Tracing a scan
+
+Every alarm emails the SNS topic (set `alert_email`): the dead letter queue,
+a scan waiting over 10 minutes in the queue, errors in any Lambda, scans the
+reaper ended or found stuck, and 5xx from the load balancer. To follow one job:
+
+```bash
+scripts/trace_job.sh <job id> [hours]
+```
+
+It prints the job item, its ECS tasks with stop reasons and exit codes, its
+S3 objects, and every log line that names the job across the webhook,
+dispatcher, workers, reaper, processor and API. ECS keeps stopped tasks for
+about an hour, so run it soon after a failure for the stop reason; the logs
+last 14 days.
+
 ## After the session
 
 ```bash

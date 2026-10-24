@@ -88,6 +88,8 @@ def launch(msg: dict, scan_type: str) -> str:
         taskDefinition=cfg["taskDefinition"],
         count=1,
         clientToken=f"{msg['job_id']}:{scan_type}",
+        # startedBy is cut at 36 characters; tags carry the full job ID for tracing (docs/DECISIONS.md D21).
+        tags=[{"key": "job_id", "value": msg["job_id"]}, {"key": "scan_type", "value": scan_type}],
         startedBy=f"ush-{msg['job_id']}"[:36],
         networkConfiguration={"awsvpcConfiguration": {
             "subnets": SUBNETS, "securityGroups": [cfg["sg"]], "assignPublicIp": ASSIGN_PUBLIC_IP}},

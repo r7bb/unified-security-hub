@@ -15,6 +15,7 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
+from typing import Any
 
 import boto3
 from botocore.exceptions import ClientError
@@ -24,7 +25,7 @@ log.setLevel(logging.INFO)
 
 ecs = boto3.client("ecs")
 sqs = boto3.client("sqs")
-ddb = boto3.resource("dynamodb")
+ddb: Any = boto3.resource("dynamodb")  # boto3 ships no types
 
 CLUSTER = os.environ["CLUSTER"]
 QUEUE_URL = os.environ["QUEUE_URL"]

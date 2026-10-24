@@ -6,6 +6,7 @@ import hmac
 import io
 import json
 import zipfile
+from pathlib import Path
 
 import boto3
 import pytest
@@ -108,7 +109,7 @@ def test_fetch_uploads_the_source_and_queues_the_scan(webhook, monkeypatch):
 
     def fake_download(repo, sha, token, dest, max_bytes):
         assert (repo, sha, token) == ("r7bb/demo", SHA, "gh-token")
-        open(dest, "wb").write(_zip_bytes())
+        Path(dest).write_bytes(_zip_bytes())
 
     monkeypatch.setattr(webhook, "download_zipball", fake_download)
     webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
@@ -124,7 +125,9 @@ def test_a_failed_fetch_writes_an_error_report_so_the_pr_gets_a_status(webhook, 
 
     def broken_download(*args):
         import urllib.error
-        raise urllib.error.HTTPError("https://api.github.com/repos/r7bb/demo/zipball/x", 404, "Not Found", {}, None)
+        from email.message import Message
+        raise urllib.error.HTTPError("https://api.github.com/repos/r7bb/demo/zipball/x", 404, "Not Found", Message(),
+                                     None)
 
     monkeypatch.setattr(webhook, "download_zipball", broken_download)
     webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
@@ -171,7 +174,7 @@ def test_a_second_fetch_for_the_same_job_does_nothing(webhook, monkeypatch):
     job = _created_job(webhook)
     downloads = []
     monkeypatch.setattr(webhook, "download_zipball",
-                        lambda *args: (downloads.append(args), open(args[3], "wb").write(_zip_bytes())))
+                        lambda *args: (downloads.append(args), Path(args[3]).write_bytes(_zip_bytes())))
     webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
     webhook.handler({"fetch": {"job_id": job["job_id"]}}, None)
     assert len(downloads) == 1

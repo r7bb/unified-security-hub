@@ -9,6 +9,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from urllib.parse import unquote_plus
+from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -27,7 +28,7 @@ log.setLevel(logging.INFO)
 s3 = boto3.client("s3")
 sns = boto3.client("sns")
 ssm = boto3.client("ssm")
-ddb = boto3.resource("dynamodb")
+ddb: Any = boto3.resource("dynamodb")  # boto3 ships no types
 
 jobs = ddb.Table(os.environ["JOBS_TABLE"])
 findings_table = ddb.Table(os.environ["FINDINGS_TABLE"])

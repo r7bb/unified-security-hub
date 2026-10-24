@@ -16,6 +16,7 @@ import logging
 import os
 import re
 from datetime import datetime, timezone
+from typing import Any
 
 import boto3
 from botocore.exceptions import ClientError
@@ -28,7 +29,8 @@ log.setLevel(logging.INFO)
 
 ecs = boto3.client("ecs")
 s3 = boto3.client("s3")
-jobs = boto3.resource("dynamodb").Table(os.environ["JOBS_TABLE"])
+ddb: Any = boto3.resource("dynamodb")  # boto3 ships no types
+jobs = ddb.Table(os.environ["JOBS_TABLE"])
 
 CLUSTER = os.environ["CLUSTER"]
 BUCKET = os.environ["BUCKET"]

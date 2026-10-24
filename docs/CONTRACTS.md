@@ -17,6 +17,7 @@ Launched by the dispatcher with ECS RunTask. One task per scan type per job.
 | `SCAN_TIMEOUT_SECONDS` | `600` | `1800` |
 
 Rules for every worker:
+
 * Runs as a non root user with a read only root filesystem. The only writable path is `/scratch` (create it in the Dockerfile owned by the image user).
 * Never executes or installs submitted code. Extract with `ush_core.safe_zip.safe_extract_or_clean`.
 * Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor.
@@ -81,7 +82,7 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 
 ## C5 S3 layout (one private bucket, SSE, versioned)
 
-```
+```text
 uploads/{job_id}/source.zip           deleted after 7 days
 reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
 reports/{job_id}/{type}.sarif.json    written by the processor

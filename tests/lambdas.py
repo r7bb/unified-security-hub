@@ -7,14 +7,14 @@ so tests set the environment first and load a fresh copy each time.
 import importlib.util
 import sys
 from pathlib import Path
-from types import ModuleType
+from typing import Any
 
 import pytest
 
 SERVICES = Path(__file__).resolve().parents[1] / "services"
 
 
-def load_lambda(name: str, env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def load_lambda(name: str, env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> Any:  # tests swap module level clients for fakes
     # Fake credentials so a test that forgets mock_aws can never reach a real account.
     for key, value in {"AWS_DEFAULT_REGION": "us-east-1", "AWS_ACCESS_KEY_ID": "testing",
                        "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing"}.items():

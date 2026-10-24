@@ -7,15 +7,18 @@ set -euo pipefail
 
 JOB_ID="${1:-}"
 HOURS="${2:-24}"
-if ! printf '%s' "$JOB_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+# [[ =~ ]] tests the whole string, so a newline cannot smuggle text into the queries below.
+if ! [[ "$JOB_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
   echo "usage: $0 JOB_ID [HOURS]  (JOB_ID is the scan's UUID)" >&2
   exit 1
 fi
-case "$HOURS" in '' | *[!0-9]*) echo "HOURS must be a whole number" >&2; exit 1 ;; esac
+if ! [[ "$HOURS" =~ ^[0-9]+$ ]] || [ "$HOURS" -lt 1 ] || [ "$HOURS" -gt 336 ]; then
+  echo "HOURS must be a whole number from 1 to 336 (logs are kept 14 days)" >&2
+  exit 1
+fi
 
 PREFIX="${NAME_PREFIX:-ush}"
 REGION="${AWS_REGION:-us-east-1}"
-BUCKET="${BUCKET:-$(terraform -chdir="$(dirname "$0")/../infra/terraform" output -raw bucket)}"
 export AWS_REGION="$REGION"
 
 echo "== job item (${PREFIX}_jobs)"
@@ -36,6 +39,12 @@ else
 fi
 
 echo "== S3 objects"
+if [ -z "${BUCKET:-}" ]; then
+  BUCKET="$(terraform -chdir="$(dirname "$0")/../infra/terraform" output -raw bucket 2>/dev/null)" || {
+    echo "set BUCKET=<artifacts bucket> or run make init first" >&2
+    exit 1
+  }
+fi
 aws s3 ls "s3://$BUCKET/uploads/$JOB_ID/" || echo "no upload"
 aws s3 ls "s3://$BUCKET/reports/$JOB_ID/" || echo "no reports: no worker or reaper wrote one"
 
@@ -44,8 +53,14 @@ LOG_GROUPS=""
 for group in "/aws/lambda/${PREFIX}_webhook" "/aws/lambda/${PREFIX}_dispatcher" "/${PREFIX}/sast" "/${PREFIX}/pentest" \
   "/aws/lambda/${PREFIX}_reaper" "/aws/lambda/${PREFIX}_processor" "/${PREFIX}/api"; do
   found="$(aws logs describe-log-groups --log-group-name-prefix "$group" --query 'logGroups[0].logGroupName' --output text)"
-  [ "$found" = "$group" ] && LOG_GROUPS="$LOG_GROUPS $group"
+  if [ "$found" = "$group" ]; then
+    LOG_GROUPS="$LOG_GROUPS $group"
+  fi
 done
+if [ -z "$LOG_GROUPS" ]; then
+  echo "no log groups yet: nothing has run in this account"
+  exit 0
+fi
 NOW="$(date +%s)"
 QUERY_ID="$(aws logs start-query --log-group-names $LOG_GROUPS --start-time $((NOW - HOURS * 3600)) --end-time "$NOW" \
   --query-string "fields @timestamp, @log, @message | filter @message like '$JOB_ID' | sort @timestamp asc | limit 500" \
@@ -55,6 +70,10 @@ for _ in $(seq 1 30); do
   case "$STATUS" in Complete | Failed | Cancelled | Timeout) break ;; esac
   sleep 2
 done
-aws logs get-query-results --query-id "$QUERY_ID" --output text \
-  --query 'results[*][?field!=`@ptr`].value' | paste - - -
-echo "== query $STATUS"
+# One line per log event: timestamp, log group, message.
+aws logs get-query-results --query-id "$QUERY_ID" --output text --query 'results[*][?field!=`@ptr`].value'
+if [ "$STATUS" = "Complete" ]; then
+  echo "== query complete"
+else
+  echo "== query still $STATUS after 60 s; results may be partial, rerun with fewer hours" >&2
+fi

@@ -48,7 +48,7 @@ def stack(monkeypatch):
 def test_two_runs_complete_and_the_second_finds_nothing_new(stack):
     smoke, processor, clients = stack
     counts = smoke.run(clients["s3"], clients["jobs"], clients["findings"], BUCKET, timeout=5,
-                       process_report=processor.process)
+                       process_report=processor.process, pause=0)
     assert counts[0]["NEW"] == 1
     assert counts[1]["NEW"] == 0 and counts[1]["OPEN"] == 1
 
@@ -57,4 +57,12 @@ def test_a_processor_that_never_finishes_fails_the_smoke_test(stack):
     smoke, _, clients = stack
     with pytest.raises(smoke.SmokeFailure, match="did not finish"):
         smoke.run(clients["s3"], clients["jobs"], clients["findings"], BUCKET, timeout=1,
-                  process_report=lambda bucket, key: None)
+                  process_report=lambda bucket, key: None, pause=0)
+
+
+def test_waits_until_the_job_status_has_caught_up_with_the_scan(stack):
+    # The processor finishes the scan and the job in two writes; a poll between them must keep waiting.
+    smoke, _, clients = stack
+    clients["jobs"].put_item(Item={"job_id": "j1", "status": "RUNNING", "scan_status": {"sast": "COMPLETED"}})
+    with pytest.raises(smoke.SmokeFailure, match="did not finish"):
+        smoke.wait_for_scan(clients["jobs"], "j1", timeout=1)

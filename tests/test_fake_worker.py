@@ -4,6 +4,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import boto3
 import pytest
@@ -55,11 +56,11 @@ def test_crash_mode_exits_1_without_a_report(worker):
     assert worker.s3.list_objects_v2(Bucket=BUCKET).get("KeyCount") == 0
 
 
-def test_hang_mode_sleeps_past_its_time_box(worker, monkeypatch):
+def test_hang_mode_sleeps_past_the_point_where_the_reaper_stops_it(worker, monkeypatch):
     slept = []
-    monkeypatch.setattr(worker.time, "sleep", lambda seconds: slept.append(seconds))
+    monkeypatch.setattr(worker, "time", SimpleNamespace(sleep=slept.append))  # only this module's sleep
     worker.main("hang")
-    assert slept and slept[0] > 600
+    assert slept and slept[0] > 600 + 300  # time box plus the reaper's grace
 
 
 def test_an_unknown_mode_is_refused(worker):

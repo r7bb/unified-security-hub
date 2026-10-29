@@ -66,6 +66,20 @@ allows our artifacts bucket and ECR's layer bucket.
 A private pentest still needs D13 settled: `validate_target_url` blocks private
 addresses, so it has no valid target until the VPC allowlist lands with tests.
 
+## Fake worker end to end (A4) and reaper checks (A7)
+
+```bash
+scripts/push_images.sh fake        # the fake worker becomes ush/sast:latest
+```
+
+Then start a SAST scan (dashboard, or the API with curl) and watch it with
+`scripts/trace_job.sh <job id>`: it should go `QUEUED`, `RUNNING`, `COMPLETED`
+within a minute of submitting (A4). For A7, push `FAKE_MODE=crash` and then
+`FAKE_MODE=hang` builds and confirm each scan ends `FAILED` with an alert email;
+for the image that cannot be pulled, set `image_tag` to a tag that does not
+exist and apply. Finish with `scripts/push_images.sh sast` to put the real
+scanner back.
+
 ## Smoke test the processor (A3)
 
 After `make apply`, `make smoke` creates two jobs on a fresh `smoke/...`

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build and push sast, pentest, api, and web images to ECR. Run after terraform apply.
-# Usage: scripts/push_images.sh [sast|pentest|api|web ...]   (default: all)
+# Usage: scripts/push_images.sh [sast|pentest|api|web|fake ...]   (default: sast pentest api web)
+# `fake` builds workers/fake and pushes it as ush/sast, so the SAST task runs it (A4, A7).
+# FAKE_MODE=report (default), crash or hang picks its behaviour.
 # Works with the bash 3.2 that ships with macOS (no associative arrays).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,7 +13,8 @@ dockerfile_for() {
     pentest) echo workers/pentest/Dockerfile ;;
     api) echo services/api/Dockerfile ;;
     web) echo dashboard/Dockerfile ;;
-    *) echo "unknown image '$1', use sast, pentest, api or web" >&2; return 1 ;;
+    fake) echo workers/fake/Dockerfile ;;
+    *) echo "unknown image '$1', use sast, pentest, api, web or fake" >&2; return 1 ;;
   esac
 }
 
@@ -20,6 +23,14 @@ context_for() {
   case "$1" in
     web) echo dashboard ;;
     *) echo . ;;
+  esac
+}
+
+# ECR repository: the fake worker stands in for the SAST image.
+repo_for() {
+  case "$1" in
+    fake) echo sast ;;
+    *) echo "$1" ;;
   esac
 }
 
@@ -33,6 +44,12 @@ TAG="${IMAGE_TAG:-latest}"
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
 
 for n in $IMAGES; do
-  docker build --platform linux/amd64 -f "$(dockerfile_for "$n")" -t "$REGISTRY/ush/$n:$TAG" "$(context_for "$n")"
-  docker push "$REGISTRY/ush/$n:$TAG"
+  image="$REGISTRY/ush/$(repo_for "$n"):$TAG"
+  if [ "$n" = fake ]; then
+    docker build --platform linux/amd64 --build-arg "FAKE_MODE=${FAKE_MODE:-report}" -f "$(dockerfile_for "$n")" \
+      -t "$image" "$(context_for "$n")"
+  else
+    docker build --platform linux/amd64 -f "$(dockerfile_for "$n")" -t "$image" "$(context_for "$n")"
+  fi
+  docker push "$image"
 done

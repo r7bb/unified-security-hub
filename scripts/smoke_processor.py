@@ -8,6 +8,9 @@ Runs against the deployed stack (Learner Lab credentials, after `make apply`):
 It creates two jobs on a fresh project, uploads the Semgrep sample from tests/fixtures as each job's raw report,
 waits for the processor (triggered by the S3 event), and checks the findings rows, the SARIF file and the COMPLETED
 status. The second run must report zero NEW findings. Exits 1 on any failure.
+
+Each run is real: the first one finds a new high severity issue, so the alert topic sends one email per run.
+The `smoke/...` jobs, findings, reports and SARIF files stay behind so you can inspect them.
 """
 
 import argparse
@@ -61,10 +64,11 @@ def upload_report(s3: Any, bucket: str, job_id: str) -> str:
 
 
 def wait_for_scan(jobs: Any, job_id: str, timeout: float) -> dict:
+    """Wait for the scan and the job: the processor finishes them in two separate writes."""
     deadline = time.monotonic() + timeout
     while True:
-        job = jobs.get_item(Key={"job_id": job_id})["Item"]
-        if job["scan_status"]["sast"] in TERMINAL:
+        job = jobs.get_item(Key={"job_id": job_id}, ConsistentRead=True)["Item"]
+        if job["scan_status"]["sast"] in TERMINAL and job["status"] in TERMINAL:
             return job
         if time.monotonic() > deadline:
             raise SmokeFailure(f"job {job_id}: the processor did not finish within {timeout:.0f} s")
@@ -87,11 +91,17 @@ def check(s3: Any, findings: Any, bucket: str, job: dict) -> dict[str, int]:
 
 
 def run(s3: Any, jobs: Any, findings: Any, bucket: str, timeout: float = 90,
-        process_report: Callable[[str, str], None] | None = None) -> list[dict[str, int]]:
-    """Two runs on a fresh project. process_report lets tests call the processor; on AWS the S3 event does."""
+        process_report: Callable[[str, str], None] | None = None, pause: float = 2) -> list[dict[str, int]]:
+    """Two runs on a fresh project. process_report lets tests call the processor; on AWS the S3 event does.
+
+    The pause between runs gives the first run's findings time to settle, since the processor reads its baseline
+    with an eventually consistent query.
+    """
     project = f"smoke/{uuid.uuid4().hex[:8]}"
     counts = []
-    for _ in range(2):
+    for attempt in range(2):
+        if attempt:
+            time.sleep(pause)
         job = put_job(jobs, project)
         key = upload_report(s3, bucket, job["job_id"])
         if process_report:

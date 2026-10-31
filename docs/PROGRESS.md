@@ -94,6 +94,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * T3: `new_job_item` refuses a blank requester or missing creation time, and the API schema rejects a whitespace only requester with 422 instead of letting it reach the table.
 * T4 and T6: `tests/test_threat_posture.py` reads the Terraform and Dockerfiles (they cannot be planned without AWS): bucket public access block, encryption, versioning, upload expiry, 15 minute links; worker task definitions with a read only root, only `/scratch` writable, non root users; every worker image ending as a non root user. Each check was mutation tested: weakening the setting fails its test.
 * THREAT_MODEL rows T3, T4 and T6 are done; T5's flood part waits for the load test run.
+* Review fixes: one blank check (`str.strip()`) shared by the scan and suppress request models and core, so a character like `\x1f` can no longer pass the API and then fail in core with a 500; suppressions now need a requester too; the webhook answers 400 to a pull request without an author; the posture test checks each Terraform block it reads appears exactly once.
 
 **Not yet verified:** nothing new on AWS.
 

@@ -79,3 +79,14 @@ def test_t6_worker_containers_run_as_their_non_root_user():
 def test_t6_every_worker_image_ends_as_a_non_root_user(worker):
     users = re.findall(r"^USER\s+(\S+)", (ROOT / "workers" / worker / "Dockerfile").read_text(), flags=re.M)
     assert users and users[-1] not in ("0", "root"), f"{worker} image runs as {users[-1] if users else 'root'}"
+
+
+def test_each_checked_terraform_block_appears_exactly_once():
+    # block() reads the first match; a second resource with the same header could otherwise be checked instead.
+    for path, header in [(TF / "storage.tf", 'resource "aws_s3_bucket_public_access_block" "artifacts"'),
+                         (TF / "storage.tf", 'resource "aws_s3_bucket_server_side_encryption_configuration"'),
+                         (TF / "storage.tf", 'resource "aws_s3_bucket_versioning"'),
+                         (TF / "storage.tf", 'resource "aws_s3_bucket_lifecycle_configuration" "artifacts"'),
+                         (TF / "ecs.tf", 'resource "aws_ecs_task_definition" "worker"'),
+                         (TF / "ecs.tf", "worker_defs = {")]:
+        assert path.read_text().count(header) == 1, header

@@ -1,8 +1,19 @@
 """Request bodies for the C6 routes. The dashboard client mirrors these fields."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _not_blank(value: str) -> str:
+    # str.strip(), the same test ush_core.jobs.new_job_item uses, so the two can never disagree.
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+# Who asked, for the audit trail (threat model T3).
+Requester = Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_not_blank)]
 
 ScanTypeName = Literal["sast", "pentest"]
 
@@ -12,7 +23,7 @@ class ScanRequest(BaseModel):
     branch: str = Field(default="main", min_length=1, max_length=200)
     scan_types: list[ScanTypeName] = Field(min_length=1)
     target_id: str | None = None
-    requester: str = Field(min_length=1, max_length=200, pattern=r"\S")  # who asked, for the audit trail (T3)
+    requester: Requester
 
 
 class TargetRequest(BaseModel):
@@ -25,4 +36,4 @@ class SuppressRequest(BaseModel):
     branch: str
     fingerprint: str
     reason: str = Field(min_length=5, max_length=500)
-    requester: str
+    requester: Requester

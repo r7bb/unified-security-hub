@@ -6,8 +6,10 @@ Runs against the ALB once the API is live (A5/A13), with the fake or real SAST i
     python scripts/load_test.py --url http://<alb dns>      # or: make load URL=http://<alb dns>
 
 Each scan follows the dashboard flow from docs/CONTRACTS.md C6: create, upload a small zip to the presigned POST,
-start, then poll until the job is COMPLETED or FAILED. It passes when the API's p95 latency over every call is at
-most 300 ms and no job is lost (still unfinished at the timeout). The API key comes from USH_API_KEY or SSM.
+start, then poll until the job is COMPLETED or FAILED. It passes when the p95 latency of the burst (the create and
+start calls) is at most 300 ms, no call errors, no job is lost (unfinished at the timeout), and at least 95 percent
+of the scans complete. Poll latency is reported but does not decide the result: the number of polls depends on
+how long scans take. The API key comes from USH_API_KEY or SSM.
 """
 
 import argparse
@@ -27,26 +29,38 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 TERMINAL = ("COMPLETED", "FAILED")
+COMPLETION_TARGET = 0.95  # proposal: scan jobs completed in testing, none lost, 95 percent or more
 Call = Callable[[str, str, dict | None], tuple[int, dict, float]]
 Upload = Callable[[dict, bytes], None]
 
 
 @dataclass
 class Summary:
-    latencies: list[float] = field(default_factory=list)
+    scans: int = 0
+    burst: list[float] = field(default_factory=list)  # create and start calls
+    polls: list[float] = field(default_factory=list)
     outcomes: Counter = field(default_factory=Counter)
     lost: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
 
     @property
-    def p95(self) -> float:
-        return percentile(self.latencies, 95)
+    def burst_p95(self) -> float:
+        return percentile(self.burst, 95)
+
+    @property
+    def poll_p95(self) -> float:
+        return percentile(self.polls, 95)
 
     def passed(self, p95_limit: float) -> bool:
-        return self.p95 <= p95_limit and not self.lost
+        completed = self.outcomes.get("COMPLETED", 0)
+        return (bool(self.burst) and self.burst_p95 <= p95_limit and not self.errors and not self.lost
+                and completed >= COMPLETION_TARGET * self.scans)
 
 
 def percentile(values: list[float], pct: float) -> float:
-    """Nearest rank percentile."""
+    """Nearest rank percentile; 0 for no values."""
+    if not values:
+        return 0.0
     ordered = sorted(values)
     return ordered[max(0, math.ceil(pct / 100 * len(ordered)) - 1)]
 
@@ -58,33 +72,42 @@ def sample_zip() -> bytes:
     return buf.getvalue()
 
 
-def submit(call: Call, upload: Upload, project: str, summary: Summary) -> str:
-    """Create, upload and start one scan, as the dashboard does."""
+def submit(call: Call, upload: Upload, project: str, summary: Summary) -> str | None:
+    """Create, upload and start one scan, as the dashboard does. Records a failure instead of raising."""
     status, body, seconds = call("POST", "/api/scans", {"project": project, "branch": "main", "scan_types": ["sast"],
                                                          "requester": "load-test"})
-    summary.latencies.append(seconds)
+    summary.burst.append(seconds)
     if status != 201:
-        raise RuntimeError(f"create returned {status}: {body}")
-    upload(body["upload"], sample_zip())
+        summary.errors.append(f"create returned {status}: {body}")
+        return None
+    try:
+        upload(body["upload"], sample_zip())
+    except OSError as exc:  # urllib's HTTPError and URLError are OSErrors
+        summary.errors.append(f"upload for {body['job_id']} failed: {exc}")
+        return None
     status, started, seconds = call("POST", f"/api/scans/{body['job_id']}/start", None)
-    summary.latencies.append(seconds)
+    summary.burst.append(seconds)
     if status != 200:
-        raise RuntimeError(f"start returned {status}: {started}")
+        summary.errors.append(f"start for {body['job_id']} returned {status}: {started}")
+        return None
     return body["job_id"]
 
 
 def run(call: Call, upload: Upload, scans: int = 20, timeout: float = 900, poll_every: float = 5,
         sleep: Callable[[float], None] = time.sleep, now: Callable[[], float] = time.monotonic) -> Summary:
-    summary = Summary()
+    summary = Summary(scans=scans)
     project = f"load/{uuid.uuid4().hex[:8]}"
     with ThreadPoolExecutor(max_workers=scans) as pool:  # all at once: this is the burst
-        pending = set(pool.map(lambda _: submit(call, upload, project, summary), range(scans)))
+        pending = {job_id for job_id in pool.map(lambda _: submit(call, upload, project, summary), range(scans))
+                   if job_id}
     deadline = now() + timeout
     while pending and now() < deadline:
         for job_id in sorted(pending):
-            _, job, seconds = call("GET", f"/api/scans/{job_id}", None)
-            summary.latencies.append(seconds)
-            if job.get("status") in TERMINAL:
+            status, job, seconds = call("GET", f"/api/scans/{job_id}", None)
+            summary.polls.append(seconds)
+            if status != 200:
+                summary.errors.append(f"poll for {job_id} returned {status}: {job}")
+            elif job.get("status") in TERMINAL:
                 summary.outcomes[job["status"]] += 1
                 pending.discard(job_id)
         if pending:
@@ -104,7 +127,13 @@ def http_call(base_url: str, api_key: str) -> Call:
                 status, raw = resp.status, resp.read()
         except urllib.error.HTTPError as exc:
             status, raw = exc.code, exc.read()
-        return status, json.loads(raw or b"{}"), time.perf_counter() - started
+        except OSError as exc:  # connection refused, reset or timed out: a result, not a crash
+            return 0, {"error": str(exc)}, time.perf_counter() - started
+        seconds = time.perf_counter() - started
+        try:
+            return status, json.loads(raw or b"{}"), seconds
+        except ValueError:  # an ALB error page is HTML
+            return status, {"raw": raw[:200].decode(errors="replace")}, seconds
     return call
 
 
@@ -130,15 +159,18 @@ def api_key_from_ssm(name: str, region: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="A8 load test: a burst of SAST scans through the deployed API")
     parser.add_argument("--url", required=True, help="the dashboard_url Terraform output, http://<alb dns>")
-    parser.add_argument("--scans", type=int, default=20)
+    parser.add_argument("--scans", type=int, default=20, choices=range(1, 201), metavar="1..200")
     parser.add_argument("--timeout", type=float, default=900, help="seconds for every job to finish")
     parser.add_argument("--p95-ms", type=float, default=300)
     parser.add_argument("--region", default="us-east-1")
     args = parser.parse_args()
     key = os.environ.get("USH_API_KEY") or api_key_from_ssm("/ush/api_key", args.region)
     summary = run(http_call(args.url.rstrip("/"), key), presigned_post, args.scans, args.timeout)
-    print(f"calls {len(summary.latencies)}, p95 {summary.p95 * 1000:.0f} ms, "
-          f"max {max(summary.latencies) * 1000:.0f} ms, outcomes {dict(summary.outcomes)}, lost {summary.lost}")
+    print(f"burst: {len(summary.burst)} calls, p95 {summary.burst_p95 * 1000:.0f} ms (limit {args.p95_ms:.0f})")
+    print(f"polls: {len(summary.polls)} calls, p95 {summary.poll_p95 * 1000:.0f} ms (reported only)")
+    print(f"outcomes {dict(summary.outcomes)}, lost {summary.lost}")
+    for error in summary.errors:
+        print(f"error: {error}")
     passed = summary.passed(args.p95_ms / 1000)
     print("PASS" if passed else "FAIL")
     return 0 if passed else 1

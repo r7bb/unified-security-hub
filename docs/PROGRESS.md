@@ -94,6 +94,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * `scripts/load_test.py` (`make load URL=...`): 20 SAST scans at once through the C6 flow (create, presigned upload, start), then polls each to the end. Reports p95, max, outcomes and lost jobs; passes at p95 300 ms or less with none lost.
 * Tests: the flow and pass rules against a fake API (healthy burst, slow API, a job that never finishes, nearest rank p95), and the real HTTP and multipart upload code against a local HTTP server.
 * Runbook has a load test section.
+* Review fixes: a failed create, upload, start or poll is recorded as an error instead of crashing the run, and the other jobs are still tracked; the verdict uses the burst's p95 (create and start), since the number of polls depends on scan length and could hide a slow burst; at least 95 percent must complete (the proposal metric); ALB HTML error pages and dead connections become results, not crashes.
 
 **Not yet verified:** A8's load check needs the API live (A13) on AWS.
 

@@ -76,8 +76,10 @@ make load URL=$(terraform -chdir=infra/terraform output -raw dashboard_url)
 ```
 
 It submits 20 scans at once through the dashboard's API flow (create, upload,
-start), then polls each until it ends. It passes when the p95 latency over all
-API calls is 300 ms or less and no job is still unfinished after 15 minutes.
+start), then polls each until it ends. It passes when the p95 latency of the
+burst (create and start calls) is 300 ms or less, no call errors, no job is
+still unfinished after 15 minutes, and at least 95 percent complete. Poll
+latency is printed but does not decide the result.
 The jobs land in a `load/...` project. The key comes from `USH_API_KEY` or SSM.
 
 ## Tracing a scan

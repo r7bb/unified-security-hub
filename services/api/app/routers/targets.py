@@ -1,3 +1,4 @@
+import logging
 import urllib.error
 import urllib.request
 import uuid
@@ -11,6 +12,7 @@ from ..config import settings
 from ..deps import require_api_key
 from ..schemas import TargetRequest
 
+log = logging.getLogger("ush.api")
 router = APIRouter(dependencies=[Depends(require_api_key)])
 
 
@@ -54,8 +56,12 @@ def verify_target(target_id: str):
         opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(verification_url(target["base_url"]), timeout=5) as resp:
             body = resp.read(1024).decode(errors="replace").strip()
-    except (UnsafeTargetError, urllib.error.URLError, TimeoutError) as exc:
-        raise HTTPException(400, f"could not fetch verification file: {exc}") from exc
+    except UnsafeTargetError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        # The detail (refused, timed out, reset) would map which internal ports are open, so it stays in the log.
+        log.info("verification fetch for target %s failed: %s", target_id, exc)
+        raise HTTPException(400, "could not fetch the verification file") from exc
     if body != target["token"]:
         raise HTTPException(400, "verification token does not match")
     store.mark_target_verified(target_id)

@@ -89,3 +89,45 @@ def test_an_empty_allowlist_allows_nothing_private():
     assert parse_allowed_networks("") == ()
     with pytest.raises(UnsafeTargetError):
         validate_target_url("http://10.20.10.5:3000", allowed_networks=parse_allowed_networks(""))
+
+
+@pytest.mark.parametrize("url", [
+    "http://012.024.012.005:3000",   # octal: glibc reads 10.20.10.5, another parser might read 12.24.12.5
+    "http://0x0a.0x14.0x0a.5",
+    "http://10.20.10.0x5",
+    "http://10.20.2565",             # short form
+    "http://169082629",              # one number
+])
+def test_ambiguous_numeric_hosts_are_rejected(url):
+    with pytest.raises(UnsafeTargetError):
+        validate_target_url(url, allowed_networks=parse_allowed_networks(JUICE_SHOP_SUBNETS))
+
+
+def test_ip_literals_come_back_in_canonical_form():
+    allowed = parse_allowed_networks("fd12:3456::/64")
+    assert validate_target_url("http://[FD12:3456:0::5]:3000/", allowed_networks=allowed) == "http://[fd12:3456::5]:3000"
+
+
+@pytest.mark.parametrize("url", [
+    "http://[64:ff9b::a9fe:a9fe]/",       # NAT64 around 169.254.169.254
+    "http://[64:ff9b::a14:a05]/",         # NAT64 around 10.20.10.5
+    "http://[::10.20.10.5]/",             # IPv4 compatible
+    "http://[2002:a9fe:a9fe::]/",         # 6to4
+    "http://[::ffff:169.254.169.254]/",   # IPv4 mapped
+])
+def test_ipv6_forms_that_wrap_an_ipv4_address_are_never_targets(url):
+    with pytest.raises(UnsafeTargetError):
+        validate_target_url(url, allowed_networks=parse_allowed_networks(JUICE_SHOP_SUBNETS))
+
+
+def test_a_mapped_public_address_is_judged_as_the_ipv4_it_wraps():
+    assert validate_target_url("http://[::ffff:93.184.216.34]/") == "http://[::ffff:93.184.216.34]"
+
+
+def test_a_private_target_must_be_an_ip_literal(monkeypatch):
+    # A hostname could be re-resolved by the scanner to somewhere else (DNS rebinding); a literal cannot.
+    import ush_core.targets as targets
+
+    monkeypatch.setattr(targets, "_addresses", lambda host: ["10.20.10.5"])
+    with pytest.raises(UnsafeTargetError, match="IP address"):
+        validate_target_url("http://juice-shop.internal:3000", allowed_networks=parse_allowed_networks(JUICE_SHOP_SUBNETS))

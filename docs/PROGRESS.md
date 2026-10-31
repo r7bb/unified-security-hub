@@ -87,6 +87,18 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-10-31, Rohit (with Claude), D13 private target allowlist (draft for Allen)
+
+#### Done
+
+* Proposed D13 as a draft PR, tests first since `targets.py` is a hard rule file. `parse_allowed_networks` only accepts networks inside private ranges and refuses ones holding the metadata address; `validate_target_url(..., allowed_networks=...)` accepts a private address only inside the allowlist and never loopback, link local (metadata, ECS credentials), multicast or reserved addresses. 21 new target tests, including a hand built allowlist that tries to open metadata and loopback.
+* The API reads `PENTEST_ALLOWED_NETWORKS` at startup (a bad value stops it) and uses it for registration and verification. Terraform sets it to the private subnet CIDRs for the API and the pentest task. The existing `allow_private` local switch is unchanged.
+
+**Not yet verified:** on AWS; needs Juice Shop (B2).
+
+**Next for Rohit:** wait for Allen's answer on D13.
+**Handoff for Allen:** please review the D13 draft. If you agree, `workers/pentest/entrypoint.py` should call `validate_target_url(TARGET_URL, allowed_networks=parse_allowed_networks(os.environ.get("PENTEST_ALLOWED_NETWORKS", "")))`; the task definition already passes the variable (C1).
+
 ### 2026-10-24, Rohit (with Claude), stack merged
 
 #### Done

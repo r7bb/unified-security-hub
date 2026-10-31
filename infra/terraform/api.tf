@@ -135,6 +135,8 @@ resource "aws_ecs_task_definition" "web" {
         TARGETS_TABLE  = aws_dynamodb_table.targets.name
         FINDINGS_TABLE = aws_dynamodb_table.findings.name
         API_KEY_PARAM  = var.api_key_param
+        # D13: pentest targets may be in our private subnets (Juice Shop) and nowhere else private.
+        PENTEST_ALLOWED_NETWORKS = join(",", aws_subnet.private[*].cidr_block)
       } : { name = k, value = v }]
       logConfiguration = {
         logDriver = "awslogs"

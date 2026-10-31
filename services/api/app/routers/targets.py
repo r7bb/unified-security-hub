@@ -22,7 +22,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 @router.post("/api/targets", status_code=201)
 def register_target(req: TargetRequest):
     try:
-        base = validate_target_url(req.base_url, allow_private=settings.allow_private_targets)
+        base = validate_target_url(req.base_url, allow_private=settings.allow_private_targets,
+                                   allowed_networks=settings.pentest_allowed_networks)
     except UnsafeTargetError as exc:
         raise HTTPException(400, str(exc)) from exc
     item = {
@@ -48,7 +49,8 @@ def verify_target(target_id: str):
     if not target:
         raise HTTPException(404, "target not found")
     try:
-        validate_target_url(target["base_url"], allow_private=settings.allow_private_targets)
+        validate_target_url(target["base_url"], allow_private=settings.allow_private_targets,
+                                   allowed_networks=settings.pentest_allowed_networks)
         opener = urllib.request.build_opener(_NoRedirect)
         with opener.open(verification_url(target["base_url"]), timeout=5) as resp:
             body = resp.read(1024).decode(errors="replace").strip()

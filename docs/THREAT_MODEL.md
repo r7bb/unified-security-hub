@@ -9,6 +9,6 @@ Uploads and webhooks are hostile. Submitted code is analyzed, never executed.
 | T3 | Repudiation | No record of who scanned what | requester, commit SHA, timestamps on every job; CloudWatch logs | none yet | Todo: test that every job item has requester and timestamps |
 | T4 | Information disclosure | Source or reports leak | private SSE bucket, public access block, 15 min links, uploads expire in 7 days, Gitleaks secrets dropped | `test_gitleaks_never_keeps_secret` | Partly done: add a Terraform check for the public access block |
 | T5 | Denial of service | Zip bombs or request floods | size, count and ratio limits plus streaming checks; SQS buffer, concurrency cap, task timeouts | `tests/test_safe_zip.py` | Zip part done. Todo: flood test in A8 |
-| T6 | Elevation of privilege | Scanner escape or scanning someone else's server | non root, read only containers, SAST egress limits; target URL check blocks private and metadata addresses; ownership token | `tests/test_targets.py` | URL part done. Todo: container config test (task definition has `readonlyRootFilesystem` and a non root user) |
+| T6 | Elevation of privilege | Scanner escape or scanning someone else's server | non root, read only containers, SAST egress limits; target URL check blocks private and metadata addresses, except our own private subnets when allowlisted (D13); ownership token | `tests/test_targets.py` | URL part done. Todo: container config test (task definition has `readonlyRootFilesystem` and a non root user) |
 
 Rule: every mitigation needs a test before the demo.

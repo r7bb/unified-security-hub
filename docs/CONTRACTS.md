@@ -15,6 +15,7 @@ Launched by the dispatcher with ECS RunTask. One task per scan type per job.
 | `SOURCE_KEY` | `uploads/{job_id}/source.zip` | not set |
 | `TARGET_URL` | not set | verified base URL |
 | `SCAN_TIMEOUT_SECONDS` | `600` | `1800` |
+| `PENTEST_ALLOWED_NETWORKS` | not set | our private subnet CIDRs, comma separated (D13) |
 
 Rules for every worker:
 
@@ -25,7 +26,7 @@ Rules for every worker:
 * Stops scanning before `SCAN_TIMEOUT_SECONDS` and writes an envelope with `error` set. The reaper stops a task that overruns it by 5 minutes and writes the error envelope itself (D16).
 * A report that arrives after its scan is `COMPLETED` or `FAILED` is ignored.
 * SAST has no internet at scan time (D4). Bake rules and binaries into the image.
-* Pentest calls `validate_target_url(TARGET_URL)` again before scanning.
+* Pentest calls `validate_target_url(TARGET_URL, allowed_networks=parse_allowed_networks(PENTEST_ALLOWED_NETWORKS))` again before scanning.
 
 ## C2 SQS scan message
 

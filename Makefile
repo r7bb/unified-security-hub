@@ -1,4 +1,4 @@
-.PHONY: test lint build state init plan apply destroy images secrets
+.PHONY: test lint build state init plan apply destroy images secrets load
 
 test:            ## unit and threat tests
 	python -m pytest -q
@@ -31,3 +31,6 @@ images:
 
 secrets:
 	./scripts/create_secrets.sh
+
+load:            ## A8: burst of 20 scans through the API, make load URL=http://<alb dns>
+	python scripts/load_test.py --url $(URL)

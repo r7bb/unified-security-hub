@@ -66,6 +66,20 @@ allows our artifacts bucket and ECR's layer bucket.
 A private pentest still needs D13 settled: `validate_target_url` blocks private
 addresses, so it has no valid target until the VPC allowlist lands with tests.
 
+## Load test (A8)
+
+With the API live (`enable_api = true`) and the fake or real SAST image
+pushed:
+
+```bash
+make load URL=$(terraform -chdir=infra/terraform output -raw dashboard_url)
+```
+
+It submits 20 scans at once through the dashboard's API flow (create, upload,
+start), then polls each until it ends. It passes when the p95 latency over all
+API calls is 300 ms or less and no job is still unfinished after 15 minutes.
+The jobs land in a `load/...` project. The key comes from `USH_API_KEY` or SSM.
+
 ## Tracing a scan
 
 Every alarm emails the SNS topic (set `alert_email`): the dead letter queue,

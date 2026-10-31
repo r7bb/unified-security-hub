@@ -12,7 +12,7 @@ class ScanRequest(BaseModel):
     branch: str = Field(default="main", min_length=1, max_length=200)
     scan_types: list[ScanTypeName] = Field(min_length=1)
     target_id: str | None = None
-    requester: str = Field(min_length=1, max_length=200)
+    requester: str = Field(min_length=1, max_length=200, pattern=r"\S")  # who asked, for the audit trail (T3)
 
 
 class TargetRequest(BaseModel):

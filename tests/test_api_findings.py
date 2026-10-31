@@ -42,3 +42,13 @@ def test_suppress_does_not_hide_other_store_errors(monkeypatch):
     monkeypatch.setattr(store, "findings", FakeTable(_client_error("ProvisionedThroughputExceededException")))
     with pytest.raises(ClientError):
         findings.suppress(_request())
+
+
+@pytest.mark.parametrize("requester", ["", "   "])
+def test_t3_the_api_rejects_a_scan_without_a_requester(requester):
+    from pydantic import ValidationError
+
+    from app.schemas import ScanRequest
+
+    with pytest.raises(ValidationError):
+        ScanRequest(project="demo", scan_types=["sast"], requester=requester)

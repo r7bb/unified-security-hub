@@ -79,13 +79,26 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Shared
 
-* [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
+* [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-31, Rohit (with Claude), S1 threat tests
+
+#### Done
+
+* T3: `new_job_item` refuses a blank requester or missing creation time, and the API schema rejects a whitespace only requester with 422 instead of letting it reach the table.
+* T4 and T6: `tests/test_threat_posture.py` reads the Terraform and Dockerfiles (they cannot be planned without AWS): bucket public access block, encryption, versioning, upload expiry, 15 minute links; worker task definitions with a read only root, only `/scratch` writable, non root users; every worker image ending as a non root user. Each check was mutation tested: weakening the setting fails its test.
+* THREAT_MODEL rows T3, T4 and T6 are done; T5's flood part waits for the load test run.
+
+**Not yet verified:** nothing new on AWS.
+
+**Next for Rohit:** Learner Lab credentials when ready. Code wise, nothing else in Track A needs writing before AWS.
+**Handoff for Allen:** C6 note: `requester` must not be blank (422). Any new worker image must end with a non root `USER`; the posture test checks every `workers/*/Dockerfile`.
 
 ### 2026-10-24, Rohit (with Claude), stack merged
 

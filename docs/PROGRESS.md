@@ -82,10 +82,22 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
-* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
+* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 49 USD a month if left running, about 0.06 USD per session hour.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-31, Rohit (with Claude), S4 cost estimate
+
+#### Done
+
+* `docs/COST.md`: unit prices read from the AWS pricing pages, a per component monthly estimate, per session hour costs, and a comparison with the proposal.
+* Finding: left running all month the built design is about 49 USD, over the 35 USD target. The proposal did not count public IPv4 charges (about 11 USD a month for the ALB and the API task), and the Fargate API task is about 3 USD more than the t3.small. Per session hour it is about 0.06 USD, so with `make destroy` after every session the real spend stays small.
+
+**Not yet verified:** the measured column needs Learner Lab spend after a full session.
+
+**Next for Rohit:** Learner Lab credentials, then measure.
+**Next for Allen:** worth knowing for the report: the 35 USD figure needs updating.
 
 ### 2026-10-24, Rohit (with Claude), stack merged
 

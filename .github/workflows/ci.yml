@@ -13,8 +13,23 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: ruff check core services workers tests
+      - run: ruff check core services workers tests scripts
       - run: python -m pytest -q
+
+  # Keeps the repo at zero type and Markdown warnings. Versions are pinned so a new release cannot fail CI.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+      - run: npx --yes pyright@1.1.389
+      - run: npx --yes markdownlint-cli2@0.18.1 "**/*.md" "#node_modules" "#dashboard/node_modules" "#.venv" "#build"
 
   terraform:
     runs-on: ubuntu-latest

@@ -1,11 +1,15 @@
-.PHONY: test lint build state init plan apply destroy images secrets
+.PHONY: test lint check build state init plan apply destroy images secrets
 
 test:            ## unit and threat tests
 	python -m pytest -q
 
 lint:
-	ruff check core services workers tests
+	ruff check core services workers tests scripts
 	terraform -chdir=infra/terraform fmt -check
+
+check: test lint ## everything CI runs except the dashboard build: tests, ruff, Terraform fmt, Pyright, markdownlint
+	npx --yes pyright@1.1.389
+	npx --yes markdownlint-cli2@0.18.1 "**/*.md" "#node_modules" "#dashboard/node_modules" "#.venv" "#build"
 
 build:           ## package Lambdas into build/
 	./scripts/build_lambdas.sh

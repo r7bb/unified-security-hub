@@ -81,11 +81,22 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
-* [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
+* [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-31, Rohit (with Claude), S3 security posture draft
+
+#### Done
+
+* `docs/SECURITY_POSTURE.md` for the final report: what we protect and from whom, controls by layer (edge, data, compute, targets, pipeline) each with the test that checks it, how testing works, and known gaps with what production would do (HTTP only ALB, shared API key, shared LabRole, no sign in rate limit yet, D13, DNS from private workers, nothing run on AWS yet). It describes what the system does and measures; it makes no claim that it is secure.
+
+**Not yet verified:** the controls on AWS.
+
+**Next for Rohit:** review fixes on #16 and #17.
+**Next for Allen:** check the console and pentest parts of SECURITY_POSTURE.md.
 
 ### 2026-10-24, Rohit (with Claude), stack merged
 

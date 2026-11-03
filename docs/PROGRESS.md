@@ -87,6 +87,20 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-10-29, Rohit (with Claude), A4 fake worker ready
+
+#### Done
+
+* `workers/fake/`: a fake SAST worker for A4, with `FAKE_MODE` `crash` and `hang` builds for A7's AWS check (worker exits 1 without a report, worker overruns its time box). Writes with `IfNoneMatch`, runs as UID 10001, works on a read only root filesystem.
+* Checked with 5 moto tests, and the built image under `docker run --read-only --network none`: crash exits 1, report mode loads the baked in sample and reaches the S3 upload, hang mode keeps running past its time box. That run caught a crash on import (the default sample path), fixed before commit.
+* `scripts/push_images.sh fake` pushes it as `ush/sast`; `FAKE_MODE` goes only to that build. Runbook has the A4 and A7 procedure.
+* `workers/fake/` sits in Track B's folder because PROGRESS assigns A4 to Rohit; the real workers are untouched.
+
+**Not yet verified:** A4's check (job goes `QUEUED`, `RUNNING`, `COMPLETED` within 60 s) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, then A2, `make smoke` (A3), the fake worker run (A4) and the A7 checks.
+**Next for Allen:** unchanged; see Next steps.
+
 ### 2026-10-29, Rohit (with Claude), A3 smoke test ready
 
 #### Done

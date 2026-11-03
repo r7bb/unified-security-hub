@@ -50,10 +50,11 @@ export async function sessionIsValid(token: string | undefined, secret: string |
   return Number.isFinite(exp) && exp > Math.floor(Date.now() / 1000);
 }
 
-export function passwordsMatch(provided: string, expected: string) {
-  const left = new TextEncoder().encode(provided);
-  const right = new TextEncoder().encode(expected);
-  if (left.length !== right.length || left.length === 0) return false;
+export async function passwordsMatch(provided: string, expected: string, secret: string) {
+  if (!provided || !expected || !secret) return false;
+  const left = new Uint8Array(await hmac(secret, `password.${provided}`));
+  const right = new Uint8Array(await hmac(secret, `password.${expected}`));
+  if (left.length !== right.length) return false;
   let diff = 0;
   for (let i = 0; i < left.length; i += 1) diff |= left[i] ^ right[i];
   return diff === 0;

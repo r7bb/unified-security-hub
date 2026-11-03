@@ -61,6 +61,8 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 
 `tool` must have a parser registered in `normalize.PARSERS`. Supported now: `semgrep` (native `--json`), `gitleaks` (JSON report), `zap` (traditional JSON report).
 
+B2 emits traditional-compatible ZAP fields from the native alert API with `tool_version`. It retains plugin/name/risk/CWE, method and same-origin path only, omitting query values, evidence, request/response data and parameter values before upload.
+
 ## C4 DynamoDB tables
 
 **ush_jobs** (key `job_id`, index `by_project_branch` on `project_branch` + `created_at`)
@@ -84,6 +86,7 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 ## C5 S3 layout (one private bucket, SSE, versioned)
 
 ```text
+targets/juice-shop-verification.txt   current public ownership proof for the owned practice target
 uploads/{job_id}/source.zip           deleted after 7 days
 reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
 reports/{job_id}/{type}.sarif.json    written by the processor

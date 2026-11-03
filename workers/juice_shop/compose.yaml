@@ -1,0 +1,21 @@
+services:
+  juice-shop:
+    build:
+      context: ../..
+      dockerfile: workers/juice_shop/Dockerfile
+    networks: [practice]
+    # No host port: the vulnerable app stays private.
+  verification:
+    build:
+      context: ../..
+      dockerfile: workers/juice_shop/proxy.Dockerfile
+    network_mode: service:juice-shop
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      JUICE_SHOP_VERIFICATION_TOKEN: ${JUICE_SHOP_VERIFICATION_TOKEN:?Set the registered target token}
+    depends_on: [juice-shop]
+networks:
+  practice:
+    internal: true

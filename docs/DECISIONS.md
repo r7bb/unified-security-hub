@@ -78,3 +78,9 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
   * reaper failures
   * stuck scans found by the sweep
   * ALB 5xx
+
+**D23 B2 owned-target baseline (proposed for review).** D22 is reserved by B1 PR #23. B2 is stacked on D13 PR #22 and does not merge or mark that private-target policy as agreed. It adds a pinned ZAP 2.17.0 passive baseline over four fixed same-origin Juice Shop paths, with redirects disabled and no spider/browser/active attacks. This is bounded header/response coverage, not a full attack scan; B5 must measure actual detection.
+
+The owned target pairs pinned Juice Shop 20.3.0 on port 3001 with a fixed-backend verification facade on port 3000, on a private network without public exposure. The API still enforces registration/verification; before ZAP starts, the worker also validates the URL/allowlist and compares a live proof with `targets/juice-shop-verification.txt` in its artifact bucket. The facade reads that same public proof object, allowing proof updates without replacing the task and changing its registered IP. Local tests use a static fixture proof; deployment uses S3, reachable through the existing gateway endpoint. No new secrets, IAM roles or fixed-cost endpoints are required. Private ECS deployment is a Track A handoff; the new metered target service must be included in session teardown.
+
+Sources: [ZAP API](https://www.zaproxy.org/docs/api/), [silent mode](https://www.zaproxy.org/faq/what-calls-home-does-zap-make/), [Juice Shop release](https://github.com/juice-shop/juice-shop/releases/tag/v20.3.0).

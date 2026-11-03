@@ -71,7 +71,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 ## Track B, Allen
 
 * [ ] **B1 SAST worker.** Use the course provided `sast/` scanner (see D12; Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
-* [ ] **B2 Pentest worker and target.** ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
+* [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
@@ -86,6 +86,23 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-02, Allen (with Codex), B2 private Juice Shop baseline
+
+#### Done
+
+* Synced D13 PR #22 with main, preserving both task/contract/threat-model updates; 213 tests and all checks passed, and its CI is green. It remains a draft requiring joint agreement. B2 is stacked on that branch to consume the allowlist interface without changing its policy.
+* Built a pinned Python 3.12/ZAP 2.17.0 worker and an owned Juice Shop 20.3.0 target with a verification facade. The worker supports private IP literals inside the configured allowlist on HTTP port 3000, rechecks live ownership against the current proof object, and makes four fixed same-origin passive requests with redirects disabled. No crawler, browser execution or active attacks are enabled; this is bounded baseline coverage.
+* Added scan-wide deadlines, scanner process-group cleanup, private reports omitting evidence/query values, conditional first-writer-wins uploads and safe error/exit behavior. Existing core ZAP parsing and SARIF work with the emitted report.
+* The facade serves the proof and proxies only to the fixed local app. A deployed facade reads the public proof from the private artifact bucket, allowing publication/rotation without task replacement or IP changes. Local tests use fixture proof. Added C1/C3/C5 documentation and D23; D22 remains reserved by B1 PR #23.
+* Verification: 243 Python tests pass, one Docker acceptance test is explicitly opt-in; real production-image checks pass for arm64 and amd64 against the owned Juice Shop with no published ports. Scanner runs UID 1000, read-only root and scratch-only writes. Tests model the registered-target handoff and exercise actual proof checks, ZAP, core parsing and SARIF, with fake S3 only. Ruff, Pyright, Markdown lint and Terraform formatting pass.
+
+**Still unverified:** private ECS target hosting, ECR push and real AWS API/S3/processor flow. B2 and B3 stay open until deployment checks pass. No AWS resources were created.
+
+**Hourly cost note:** a persistent Juice Shop/facade Fargate service adds metered cost; provision it only for the demo session and include it in teardown. Proof retrieval uses the existing S3 gateway endpoint, without a new NAT/SSM interface endpoint.
+
+**Next for Rohit:** review D13 #22 before B2; add target ECR/push wiring and a private ECS service with Juice Shop on 3001 and facade on 3000 in one task, existing LabRole, no public IP/ALB. Permit port 3000 only from API/pentest security groups and S3 endpoint access. Register the task's private IP, publish the returned proof at `targets/juice-shop-verification.txt` with SSE AES256, then verify/scan. After #22 merges, merge main into and retarget the B2 PR before final review. No Track A implementation is included in the B2 diff.
+**Next for Allen:** address B2 review and run its deployed acceptance after A2/target hosting; retain separate B1 #23 and console #4 review work. Active attack coverage remains a separate scope decision; B5 must measure this baseline's actual detection.
 
 ### 2026-11-02, Allen (with Codex), open PR review and integration
 

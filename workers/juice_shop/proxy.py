@@ -37,6 +37,7 @@ def verification_proof() -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     backend_port = 3001
+    timeout = 10  # a client that stalls mid request is dropped instead of holding a thread forever
 
     def log_message(self, format: str, *args: object) -> None:
         pass  # Request URLs/headers can contain tokens; do not put them in logs.
@@ -68,6 +69,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.respond(200, proof)
             return
+        if any("\r" in value or "\n" in value for value in self.headers.values()):
+            # Folded (obs-fold) header values would reach Node unchanged; refuse them.
+            self.respond(400, b"Folded header values are not supported")
+            return
         if self.headers.get("Transfer-Encoding"):
             self.respond(400, b"Chunked request bodies are not supported")
             return
@@ -97,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(payload)
-        except (OSError, http.client.HTTPException):
+        except (OSError, ValueError, http.client.HTTPException):
             self.respond(502, b"Practice target is not ready")
         finally:
             connection.close()

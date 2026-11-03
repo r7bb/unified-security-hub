@@ -25,12 +25,19 @@ runtime storage; it is the target, not a scanner worker.
 
 ## AWS handoff for Rohit
 
-Use one private Fargate task with these two containers, no public IP, no public
-load balancer and no host publication. Only port 3000 should be reachable from
-the API security group (ownership verification) and pentest security group.
-Port 3001 is loopback-only to the facade by routing; leave it closed in the task
-security group. Use the existing LabRole, not new IAM resources. Image-push/ECR,
-Terraform and service deployment remain Track A work.
+Use two private Fargate tasks, with no public IP, no public load balancer and no
+host publication (D23):
+
+* **Juice Shop with no task role.** Every container in a task can fetch the task
+  role's credentials, and Juice Shop is meant to be exploited. Its security group
+  allows port 3001 from the facade's security group only.
+* **The facade with the existing LabRole** as its task role, for the S3 proof read.
+  Only its port 3000 is reachable, from the API security group (ownership
+  verification) and the pentest security group. Its backend address must point at
+  the Juice Shop task instead of `127.0.0.1:3001`; that small change ships with
+  the deployment.
+
+Image push, Terraform and service deployment remain Track A work.
 
 For deployment, configure the facade with `JUICE_SHOP_PROOF_BUCKET` equal to the
 existing artifacts bucket and `JUICE_SHOP_PROOF_KEY` equal to

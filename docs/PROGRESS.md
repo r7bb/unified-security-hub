@@ -87,6 +87,19 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Rohit (with Claude), review of PR #24 (B2)
+
+#### Done
+
+* Reviewed and verified B2: 243 tests, and the real owned target acceptance test passes on arm64 (ZAP against Juice Shop through the facade on an isolated network). Target safety, redaction, process cleanup and first writer wins hold up.
+* Fixes pushed: the facade drops stalled clients after 10 s and refuses folded header values; ZAP no longer inherits AWS, ECS or job variables (the credentials endpoint stays out of its reach); the worker requires an IP literal before any DNS lookup and checks ownership again after the scan; tests use reserved `192.0.2.x` addresses.
+* D23 records two deployment constraints: Juice Shop runs in its own task with no task role (it is exploitable by design and would otherwise expose LabRole), and what the worker's ownership check does and does not prove.
+
+**Not yet verified:** on AWS.
+
+**Next for Rohit:** when deploying the target, two tasks per D23, and make the facade's backend address configurable.
+**Handoff for Allen** (not blocking): confirm ZAP makes no outbound calls with egress denied (the image test runs on an internal network, so a call would fail silently); check that the passive scan really finished before reading alerts (message count, a second `recordsToScan` check); pin boto3's dependencies; reuse one S3 client with short timeouts in the facade.
+
 ### 2026-11-02, Allen (with Codex), B2 private Juice Shop baseline
 
 #### Done

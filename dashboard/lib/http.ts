@@ -5,7 +5,9 @@ const failures = new Map<string, { count: number; resetAt: number }>();
 
 export function clientAddress(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  // The single trusted ALB appends the client IP after any supplied forwarding entries.
+  // Production ingress must stay restricted to the ALB; see dashboard/README.md.
+  if (forwarded) return forwarded.split(",").at(-1)?.trim() || "unknown";
   return "unknown";
 }
 

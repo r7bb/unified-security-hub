@@ -87,6 +87,21 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Allen (with Codex), B4 console review fixes
+
+#### Done
+
+* Merged current main into PR #4, preserving both session histories and the existing compose API-key configuration.
+* Fixed the sign-in throttle bypass: only the last client address appended by our single trusted ALB is used; changing a supplied forwarding prefix no longer creates a fresh counter.
+* Added 12 dashboard regression tests, including requests to a real local production Next.js server: eight failures then lockout with rotating forged prefixes, HTTP/HTTPS cookie flags, Origin and JSON checks, unsigned/tampered sessions, BFF traversal and controlled upstream failure responses. No new dependencies.
+* Python: 179 tests and Ruff pass. Dashboard: typecheck, lint, production build and all 12 regression tests pass. README documents the ALB trust boundary and the per-process limiter.
+* C6 and AWS interfaces are unchanged. B4 stays open until the deployed browser demo succeeds.
+
+**Not yet verified:** the console through the deployed ALB. PR #4 still needs Rohit's review; its author cannot approve it.
+
+**Next for Rohit:** review PR #4; add `npm test` after `npm run build` in the dashboard CI job (shared CI handoff; tests currently run locally). A2 remains the first AWS task.
+**Next for Allen:** B1 course SAST worker after the console review fixes; B4's deployed browser check waits for A13 on AWS.
+
 ### 2026-11-02, Allen (with Codex), open PR review and integration
 
 #### Done

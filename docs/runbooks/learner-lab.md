@@ -137,5 +137,5 @@ too. If you ever applied with local state, run
 
 Stop there. A NAT gateway, interface VPC endpoints, or a larger instance adds
 fixed hourly cost. Record that choice in `docs/DECISIONS.md` before adding it.
-The cost shape in the proposal is about $35 per month, almost all of it the
-API and console service and the load balancer.
+The built design costs about 0.06 USD per session hour with the API on, and
+about 49 USD a month if left running; see `docs/COST.md`.

@@ -10,7 +10,7 @@ docker build -f workers/pentest/Dockerfile -t ush-pentest .
 
 | Directory | Scanner | Task |
 |---|---|---|
-| [sast](sast/README.md) | Semgrep and Gitleaks | B1 |
+| [sast](sast/README.md) | Pinned Semgrep and Gitleaks, bundled offline rules | B1 |
 | [pentest](pentest/README.md) | ZAP passive baseline on registered private Juice Shop | B2 |
 | [juice_shop](juice_shop/README.md) | Owned private practice target and verification facade | B2 |
 | [fake](fake/README.md) | Canned report, crash or hang (Rohit) | A4, A7 |

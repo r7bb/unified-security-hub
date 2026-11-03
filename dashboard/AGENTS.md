@@ -9,7 +9,8 @@ directory.
   from a page, and do not put `API_KEY` in a `NEXT_PUBLIC_` variable.
 - TanStack Query holds scans, findings, and targets. Zustand holds only the
   selected project and branch.
-- The sign-in cookie is httpOnly. `middleware.ts` and the BFF both check it.
+- The sign-in cookie is httpOnly. It is Secure only when `x-forwarded-proto` is `https`, so the HTTP load balancer can still keep the session. `middleware.ts` and the BFF both check it.
+- BFF path segments match `^[A-Za-z0-9_-]+$` and the upstream URL stays under `/api/` on `API_BASE_URL`.
 - Keep `/api` for FastAPI. Console routes use `/login`, `/bff`, and `/healthz`.
 - Build the image from this directory: `docker build -f dashboard/Dockerfile dashboard`.
 

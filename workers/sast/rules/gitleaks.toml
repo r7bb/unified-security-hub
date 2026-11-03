@@ -1,0 +1,3 @@
+title = "USH built-in secret rules"
+[extend]
+useDefault = true

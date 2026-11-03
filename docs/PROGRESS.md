@@ -87,6 +87,33 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Rohit (with Claude), review of PR #4 (B4 console hardening)
+
+#### Done
+
+* Reviewed the sign in, throttle, BFF and session code: the throttle keys on the address the ALB appends, sign in and BFF POSTs need JSON and a matching Origin, BFF paths are allowlisted and pinned under `/api/` on the API origin, the API key stays server side, sessions and passwords use HMAC with constant time compares. No blocking issue.
+* Verified: typecheck, lint and production build clean; `npm test` 12 of 12 after the build.
+* Took Allen's CI handoff: the dashboard CI job now runs `npm test` after `npm run build`.
+
+**Not yet verified:** on the deployed ALB (B4).
+
+**Handoff for Allen:** low priority: the sign in failure map is never pruned, so it grows with every distinct address; prune expired entries when it gets large.
+
+### 2026-11-02, Allen (with Codex), B4 console review fixes
+
+#### Done
+
+* Merged current main into PR #4, preserving both session histories and the existing compose API-key configuration.
+* Fixed the sign-in throttle bypass: only the last client address appended by our single trusted ALB is used; changing a supplied forwarding prefix no longer creates a fresh counter.
+* Added 12 dashboard regression tests, including requests to a real local production Next.js server: eight failures then lockout with rotating forged prefixes, HTTP/HTTPS cookie flags, Origin and JSON checks, unsigned/tampered sessions, BFF traversal and controlled upstream failure responses. No new dependencies.
+* Python: 179 tests and Ruff pass. Dashboard: typecheck, lint, production build and all 12 regression tests pass. README documents the ALB trust boundary and the per-process limiter.
+* C6 and AWS interfaces are unchanged. B4 stays open until the deployed browser demo succeeds.
+
+**Not yet verified:** the console through the deployed ALB. PR #4 still needs Rohit's review; its author cannot approve it.
+
+**Next for Rohit:** review PR #4; add `npm test` after `npm run build` in the dashboard CI job (shared CI handoff; tests currently run locally). A2 remains the first AWS task.
+**Next for Allen:** B1 course SAST worker after the console review fixes; B4's deployed browser check waits for A13 on AWS.
+
 ### 2026-11-02, Rohit (with Claude), review of PR #23 (B1)
 
 #### Done
@@ -402,6 +429,19 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 **Next for Rohit:** A2 once Learner Lab credentials are in place.
 **Handoff for Allen:** contract note in C6: with no key configured the API now answers 503, so a local console run needs the same `API_KEY` exported for both containers (compose already passes it). The console hardening items from the PR #2 review are still open.
+
+### 2026-10-24, Allen
+
+#### Done
+
+* Closed the console follow-ups from the PR #2 review. The session cookie is Secure only when `x-forwarded-proto` is `https`, so login over the HTTP load balancer keeps the cookie.
+* BFF segments must match `^[A-Za-z0-9_-]+$`, and the upstream URL has to stay on `/api/` of `API_BASE_URL`. POSTs require JSON and a matching `Origin`.
+* Sign-in compares password HMACs and stops an address after 8 failures in 10 minutes. Compose publishes `127.0.0.1` only. The BFF fetch times out after 15 seconds and returns 502 when the API is down.
+
+**Not yet verified:** a browser pass through the deployed ALB. B4 stays open. Rohit's API follow-ups are still his: `hmac.compare_digest` in `deps.py`, a narrower suppress error, and a test that every `/api` route requires the key.
+
+**Next for Rohit:** A2, then those `services/` follow-ups before A5.
+**Next for Allen:** B1 SAST worker.
 
 ### 2026-10-24, Rohit (with Claude), review of PR #2
 

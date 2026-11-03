@@ -93,7 +93,7 @@ These are deliberate trade offs for a course project on AWS Academy Learner Lab,
 | The load balancer speaks HTTP, not HTTPS (D5) | Learner Lab gives us no domain, so no certificate | An HTTPS listener with an ACM certificate |
 | One shared API key (D6) | Simple for a two person team | Per user sign in, for example Cognito |
 | Every Lambda and task shares `LabRole` | Learner Lab cannot create IAM roles | One least privilege role per component |
-| No rate limit on console sign in | Hardening in progress (PR #4) | Per address limits and lockout |
+| Console sign-in limit is per process | Eight failures per address in ten minutes; resets on restart | A shared limiter across replicas |
 | Private pentest targets are blocked (D13 open) | `validate_target_url` blocks private addresses, including our own Juice Shop | A VPC allowlist with tests |
 | DNS lookups can leave a private worker | Security groups cannot filter the VPC resolver | Route 53 Resolver DNS Firewall |
 | Not yet run on AWS | No credentials yet | The AWS checks in `docs/PROGRESS.md` |

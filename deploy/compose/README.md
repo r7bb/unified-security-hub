@@ -11,7 +11,7 @@ export API_KEY=... DASHBOARD_PASSWORD=... SESSION_SECRET=...
 docker compose -f deploy/compose/compose.yaml up --build
 ```
 
-The console is on port 3000. FastAPI is on port 8000. The console server calls
+The console listens on 127.0.0.1:3000. FastAPI listens on 127.0.0.1:8000. The console server calls
 the API at `http://api:8000` and adds `X-API-Key`. The browser never sees that key.
 
 Sign in at <http://localhost:3000/login> with `DASHBOARD_PASSWORD`.

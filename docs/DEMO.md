@@ -1,0 +1,68 @@
+# Demo script
+
+The run of show for the final presentation (task S2). It follows the success criteria on slide 9 of the
+proposal: what a complete demo includes, and the metrics we promised.
+
+**Status: draft, not rehearsed.** Rehearse it end to end on AWS once the dependencies in the table below are done,
+then record the timings here and tick S2.
+
+## Before the demo
+
+The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
+
+1. Start the Learner Lab and confirm `aws sts get-caller-identity`. Credentials last a few hours, so start the
+   session about an hour before presenting, not earlier.
+2. `make secrets`, then set `enable_api = true` in `terraform.tfvars` and `make apply`.
+3. `make images` so the real scanner images are in ECR.
+4. Confirm the SNS subscription email so alerts arrive (set `alert_email` first).
+5. Point the test repository's webhook at the `webhook_url` output with the secret from `/ush/webhook_secret`.
+6. Run `make smoke` (A3) as a health check. Expect one alert email.
+7. Run one baseline scan of the demo project so the dashboard has history and a trend to show.
+8. Prepare, do not merge: a branch in the test repository that adds the SQL injection from `tests/fixtures`, and
+   a second commit that fixes it.
+9. Pentest: Juice Shop running in the private subnets, its target registered and verified.
+10. Open the tabs: the dashboard (`dashboard_url`), the test repository's pull requests, the alert inbox, the
+    CloudWatch log groups, and a terminal in the repository.
+11. Keep a screen recording of a full successful run as the fallback for any live step.
+
+## Run of show (about 10 minutes)
+
+| # | Time | Who | What we show | Proves | Depends on |
+|---|---|---|---|---|---|
+| 1 | 1:00 | Rohit | The problem and the architecture (updated slide 3: VPC, private workers, queue, Lambdas) | Context | S5 |
+| 2 | 2:00 | Allen | Dashboard: upload a zip with a seeded SQL injection, start the scan, watch it move from `QUEUED` to `RUNNING` to `COMPLETED`, open the finding and the SARIF link | Complete demo item 01; submit to running scan within 60 s | B1, B4, A13 |
+| 3 | 2:00 | Rohit | Open the prepared pull request: the `ush/sast` status fails with a summary comment and an alert email arrives. Push the fix: the status passes | Item 02; PR to status within 5 min; scan to email within 1 min | A6, A12, B1 |
+| 4 | 1:00 | Allen | Rescan unchanged code: zero NEW. Suppress one finding with a reason. Show the trend view | Item 03; zero new findings on unchanged code | B4 |
+| 5 | 1:30 | Allen | Pentest against our private Juice Shop: target registration and ownership token, then ZAP findings | Owned targets only; seeded detection rate | B2, B5, D13 |
+| 6 | 1:00 | Rohit | A scan that crashes: `scripts/trace_job.sh` follows it from the job record to the stopped task and the reaper's error report, and the job ends `FAILED` with an email | Every scan ends; tracing by job ID | A7, A8 |
+| 7 | 1:00 | Rohit | Security posture: the threat model table and `make test` with a test per STRIDE row; the SAST task in a private subnet with no internet route | Item 04 | S1, A9 |
+| 8 | 0:30 | Rohit | One command deploy (`make apply`) and the measured monthly cost | Item 05 | S4 |
+
+Segment 6 uses a job prepared before the demo: push the fake worker with `FAKE_MODE=crash`, start one scan, then
+put the real image back (runbook, "Fake worker end to end"). Waiting for a live crash takes too long on stage.
+
+## Metrics to quote
+
+Measure these during rehearsal and fill in the last column. Quote only numbers we measured.
+
+| Metric | Target | How we measure it | Measured |
+|---|---|---|---|
+| Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | |
+| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | |
+| Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | |
+| API p95 during a burst of 20 scans | 300 ms or less | `make load` | |
+| Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | |
+| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | |
+| Finished scan to alert email | 1 min or less | job `updated_at` to the email time | |
+
+## If something goes wrong live
+
+* **Credentials expire:** switch to the recording; do not refresh credentials on stage.
+* **The webhook is slow or missed:** GitHub does not retry on its own; redeliver from the repository's webhook
+  settings, or show the recording of segment 3.
+* **The first scan is slow:** a cold Fargate pull can take a minute; talk through the pipeline diagram while it runs.
+* **The dashboard does not load:** the API answers 503 without its key; check `make secrets` ran before the apply.
+
+## After the demo
+
+`make destroy`. The state bucket stays (D19).

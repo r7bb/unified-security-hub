@@ -79,9 +79,9 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Shared
 
-* [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Done: T1, T2, T5 (zip), T6. Left: T3 repudiation, T5 request flood, T6 container escape checks.
-* [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
-* [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
+* [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
+* [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
+* [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 49 USD a month if left running, about 0.06 USD per session hour.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
@@ -98,6 +98,92 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 **Next for Rohit:** Learner Lab credentials, then measure.
 **Next for Allen:** worth knowing for the report: the 35 USD figure needs updating.
+
+### 2026-10-31, Rohit (with Claude), warnings guarded in CI
+
+#### Done
+
+* CI has a `lint` job running Pyright and markdownlint at pinned versions, so the zero warning state from the earlier cleanup cannot drift. CI ruff now covers `scripts/` too. `make check` runs everything CI does except the dashboard build, and AGENTS.md points to it.
+
+**Next for Rohit:** S4 cost estimate for the new design; Learner Lab credentials when ready.
+**Handoff for Allen:** `.github/workflows/ci.yml` changed (shared). Run `make check` before pushing.
+
+### 2026-10-31, Rohit (with Claude), S3 security posture draft
+
+#### Done
+
+* `docs/SECURITY_POSTURE.md` for the final report: what we protect and from whom, controls by layer (edge, data, compute, targets, pipeline) each with the test that checks it, how testing works, and known gaps with what production would do (HTTP only ALB, shared API key, shared LabRole, no sign in rate limit yet, D13, DNS from private workers, nothing run on AWS yet). It describes what the system does and measures; it makes no claim that it is secure.
+
+**Not yet verified:** the controls on AWS.
+
+**Next for Rohit:** review fixes on #16 and #17.
+**Next for Allen:** check the console and pentest parts of SECURITY_POSTURE.md.
+
+### 2026-10-31, Rohit (with Claude), S2 demo script draft
+
+#### Done
+
+* `docs/DEMO.md`: preparation checklist, a 10 minute run of show (who, what, which success criterion each segment proves, which task it depends on), the seven proposal metrics with how to measure each, and fallbacks for credentials expiring, a missed webhook and a slow first scan. Built from slide 9 of the proposal.
+
+**Not yet verified:** not rehearsed; S2 stays open until a full rehearsal on AWS with measured numbers.
+
+**Next for Rohit:** Learner Lab credentials, then the AWS checks and a rehearsal.
+**Next for Allen:** read DEMO.md; segments 2, 4 and 5 are yours and depend on B1, B2, B4 and B5.
+
+### 2026-10-31, Rohit (with Claude), S1 threat tests
+
+#### Done
+
+* T3: `new_job_item` refuses a blank requester or missing creation time, and the API schema rejects a whitespace only requester with 422 instead of letting it reach the table.
+* T4 and T6: `tests/test_threat_posture.py` reads the Terraform and Dockerfiles (they cannot be planned without AWS): bucket public access block, encryption, versioning, upload expiry, 15 minute links; worker task definitions with a read only root, only `/scratch` writable, non root users; every worker image ending as a non root user. Each check was mutation tested: weakening the setting fails its test.
+* THREAT_MODEL rows T3, T4 and T6 are done; T5's flood part waits for the load test run.
+* Review fixes: one blank check (`str.strip()`) shared by the scan and suppress request models and core, so a character like `\x1f` can no longer pass the API and then fail in core with a 500; suppressions now need a requester too; the webhook answers 400 to a pull request without an author; the posture test checks each Terraform block it reads appears exactly once.
+
+**Not yet verified:** nothing new on AWS.
+
+**Next for Rohit:** Learner Lab credentials when ready. Code wise, nothing else in Track A needs writing before AWS.
+**Handoff for Allen:** C6 note: `requester` must not be blank (422). Any new worker image must end with a non root `USER`; the posture test checks every `workers/*/Dockerfile`.
+
+### 2026-10-30, Rohit (with Claude), A8 load test ready
+
+#### Done
+
+* `scripts/load_test.py` (`make load URL=...`): 20 SAST scans at once through the C6 flow (create, presigned upload, start), then polls each to the end. Reports p95, max, outcomes and lost jobs; passes at p95 300 ms or less with none lost.
+* Tests: the flow and pass rules against a fake API (healthy burst, slow API, a job that never finishes, nearest rank p95), and the real HTTP and multipart upload code against a local HTTP server.
+* Runbook has a load test section.
+* Review fixes: a failed create, upload, start or poll is recorded as an error instead of crashing the run, and the other jobs are still tracked; the verdict uses the burst's p95 (create and start), since the number of polls depends on scan length and could hide a slow burst; at least 95 percent must complete (the proposal metric); ALB HTML error pages and dead connections become results, not crashes.
+
+**Not yet verified:** A8's load check needs the API live (A13) on AWS.
+
+**Next for Rohit:** S1 threat tests that need no AWS (T3, T4, T6). Learner Lab credentials when ready.
+**Next for Allen:** unchanged; see Next steps.
+
+### 2026-10-29, Rohit (with Claude), A4 fake worker ready
+
+#### Done
+
+* `workers/fake/`: a fake SAST worker for A4, with `FAKE_MODE` `crash` and `hang` builds for A7's AWS check (worker exits 1 without a report, worker overruns its time box). Writes with `IfNoneMatch`, runs as UID 10001, works on a read only root filesystem.
+* Checked with 5 moto tests, and the built image under `docker run --read-only --network none`: crash exits 1, report mode loads the baked in sample and reaches the S3 upload, hang mode keeps running past its time box. That run caught a crash on import (the default sample path), fixed before commit.
+* `scripts/push_images.sh fake` pushes it as `ush/sast`; `FAKE_MODE` goes only to that build. Runbook has the A4 and A7 procedure.
+* `workers/fake/` sits in Track B's folder because PROGRESS assigns A4 to Rohit; the real workers are untouched.
+
+**Not yet verified:** A4's check (job goes `QUEUED`, `RUNNING`, `COMPLETED` within 60 s) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, then A2, `make smoke` (A3), the fake worker run (A4) and the A7 checks.
+**Next for Allen:** unchanged; see Next steps.
+
+### 2026-10-29, Rohit (with Claude), A3 smoke test ready
+
+#### Done
+
+* `scripts/smoke_processor.py` (`make smoke`): two runs on a fresh project with the Semgrep sample, checking findings rows, a SARIF 2.1.0 file and `COMPLETED`, and zero NEW on the second run. A moto test runs it against the real processor code, standing in for the S3 event.
+* The Semgrep sample moved to `tests/fixtures/semgrep.json`, shared by `test_normalize.py` and the smoke script.
+* Still no AWS credentials on this laptop, so A2 has not started.
+
+**Not yet verified:** A3's check (the script passing against real AWS) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, `make state`, `make secrets`, A2, then `make smoke`. A4 fake worker next in code.
+**Next for Allen:** unchanged, see Next steps. PR #4 now conflicts with `main`; merge `main` into it before review.
 
 ### 2026-10-24, Rohit (with Claude), stack merged
 

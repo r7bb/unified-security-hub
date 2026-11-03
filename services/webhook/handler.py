@@ -93,6 +93,8 @@ def on_request(event: dict) -> dict:
                                             pr["user"]["login"], int(pr["number"]))
     except (ValueError, KeyError, TypeError, AttributeError):
         return respond(400, {"error": "not a pull request payload"})
+    if not isinstance(login, str) or not login.strip():
+        return respond(400, {"error": "pull request has no author"})  # every job names who asked (T3)
     if not REPO.match(repo) or not SHA.match(sha):
         return respond(400, {"error": "unexpected repository or commit"})
 

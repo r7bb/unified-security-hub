@@ -15,6 +15,7 @@ import pytest
 from botocore.exceptions import ClientError
 from moto import mock_aws
 
+from ush_core.fingerprint import fingerprint
 from ush_core.normalize import parse_envelope
 
 JOB_ID = "3c2b1a0f-9e8d-4c7b-8a69-5f4e3d2c1b0a"
@@ -201,12 +202,57 @@ def semgrep_result():
     ]}
 
 
-def test_semgrep_removes_source_text_and_metavariables_before_upload(worker, monkeypatch):
+def source_tree(tmp_path, files: dict[str, str]) -> str:
+    src = tmp_path / "src"
+    for name, content in files.items():
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_text(content)
+    return str(src)
+
+
+APP = "import db\n\n\ndb.query('SELECT ' + private_credential)\n"
+
+
+def test_semgrep_removes_source_text_and_metavariables_before_upload(worker, monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: json.dumps(semgrep_result()))
-    section = worker.run_semgrep("/unused")
-    assert "private-credential" not in json.dumps(section)
+    section = worker.run_semgrep(source_tree(tmp_path, {"app.py": APP}))
+    assert "private-credential" not in json.dumps(section) and "private_credential" not in json.dumps(section)
     assert section["tool_version"] == "1.183.0"
-    assert parse_envelope({"reports": [section]})[0].snippet is None
+    # Only a digest of the flagged code travels, so findings keep distinct identities without source text.
+    snippet = parse_envelope({"reports": [section]})[0].snippet
+    assert snippet is not None and snippet.startswith("sha256:")
+
+
+def semgrep_rows(*lines: int) -> dict:
+    return {"version": "1.183.0", "errors": [], "results": [
+        {"check_id": "ush.fixture", "path": "app.py", "start": {"line": n}, "end": {"line": n},
+         "extra": {"message": "Unsafe SQL", "severity": "ERROR", "metadata": {"cwe": ["CWE-89"]},
+                   "lines": "requires login"}} for n in lines]}
+
+
+def fingerprints(worker, monkeypatch, src: str, *lines: int) -> list[str]:
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: json.dumps(semgrep_rows(*lines)))
+    return [fingerprint(f) for f in parse_envelope({"reports": [worker.run_semgrep(src)]})]
+
+
+def test_two_different_findings_of_one_rule_in_one_file_stay_distinct(worker, monkeypatch, tmp_path):
+    # Semgrep OSS reports every snippet as "requires login"; without our digest both collapse into one finding,
+    # and a second injection next to a suppressed one would pass the PR gate.
+    src = source_tree(tmp_path, {"app.py": "db.query('a' + x)\ndb.query('b' + y)\n"})
+    first, second = fingerprints(worker, monkeypatch, src, 1, 2)
+    assert first != second
+
+
+def test_moving_flagged_code_keeps_its_fingerprint(worker, monkeypatch, tmp_path):
+    before = fingerprints(worker, monkeypatch, source_tree(tmp_path / "a", {"app.py": "db.query('a' + x)\n"}), 1)
+    after = fingerprints(worker, monkeypatch,
+                         source_tree(tmp_path / "b", {"app.py": "\n\n# moved down\n  db.query('a'  +  x)\n"}), 4)
+    assert before == after
+
+
+def test_a_finding_outside_the_file_is_a_failure(worker, monkeypatch, tmp_path):
+    with pytest.raises(ValueError):
+        fingerprints(worker, monkeypatch, source_tree(tmp_path, {"app.py": "one line\n"}), 7)
 
 
 @pytest.mark.parametrize("output", [{}, {"version": "fixture", "results": [], "errors": [{"type": "Timeout"}]},
@@ -299,3 +345,36 @@ def test_handled_scan_error_still_exits_zero_after_delivering_its_envelope(worke
     # No source object: main emits a safe error envelope rather than crashing silently.
     assert worker.entrypoint() == 0
     assert "error" in report(worker)
+
+
+def test_rule_messages_never_interpolate_matched_code():
+    # Semgrep substitutes $VARS in messages with the matched code, which would carry source text into S3.
+    messages = [line for line in (ROOT / "workers/sast/rules/semgrep.yml").read_text().splitlines()
+                if line.strip().startswith("message:")]
+    assert messages and not [m for m in messages if "$" in m]
+
+
+def test_scanners_run_with_uploaded_suppressions_and_network_features_off(worker, monkeypatch, tmp_path):
+    # The image tests prove these flags work but only run when built; this pins them in every CI run.
+    commands = []
+
+    def record(command, **kwargs):
+        commands.append(command)
+        if command[0] == "semgrep":
+            return json.dumps({"version": "1.183.0", "errors": [], "results": []})
+        if command[:2] == ["gitleaks", "dir"]:
+            Path(command[command.index("--report-path") + 1]).write_text("[]")
+        return "8.30.1"
+
+    monkeypatch.setattr(worker, "run_command", record)
+    src = source_tree(tmp_path, {"app.py": "x = 1\n"})
+    worker.run_semgrep(src)
+    worker.run_gitleaks(src)
+    semgrep, gitleaks = commands[0], commands[1]
+    for flag in ("--oss-only", "--metrics=off", "--disable-version-check", "--no-git-ignore",
+                 "--x-ignore-semgrepignore-files", "--disable-nosem"):
+        assert flag in semgrep
+    assert semgrep[semgrep.index("--config") + 1] == "/rules/semgrep.yml"
+    for flag in ("--ignore-gitleaks-allow", "--redact=100"):
+        assert flag in gitleaks
+    assert gitleaks[gitleaks.index("--config") + 1] == "/rules/gitleaks.toml"

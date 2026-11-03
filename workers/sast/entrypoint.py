@@ -4,6 +4,7 @@ Runs pinned Semgrep/Gitleaks binaries against bundled offline rules (D12, D22).
 Submitted source is extracted and analyzed, never executed, imported, built or installed.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -20,11 +21,13 @@ from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import ClientError
 
 from ush_core.envelope import build_envelope
+from ush_core.fingerprint import normalize_snippet
 from ush_core.normalize import parse_gitleaks, parse_semgrep
 from ush_core.safe_zip import UnsafeArchiveError, safe_extract_or_clean
 
 SCRATCH = "/scratch"
 WRITE_ATTEMPTS = 3
+MAX_SNIPPET_LINES = 200
 s3 = boto3.client("s3")
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -72,6 +75,26 @@ def relative_file(value: str) -> str:
     return str(path)
 
 
+def code_digest(src: str, relative: str, start: int, end: int, cache: dict[str, list[str]]) -> str:
+    """A digest of the flagged lines, standing in for the snippet in the finding's fingerprint (D9).
+
+    Semgrep OSS reports every snippet as "requires login", so without this two different findings of one rule in
+    one file would share a fingerprint, and a new one beside a suppressed one would pass the PR gate. Only the
+    digest leaves the worker; the source text never does. Reading the extracted file is analysis, not execution.
+    """
+    root = Path(src).resolve()
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ValueError("scanner location is not a source file")
+    if relative not in cache:
+        cache[relative] = path.read_text(errors="replace").splitlines()
+    lines = cache[relative]
+    if start > len(lines):
+        raise ValueError("scanner line is outside the file")
+    flagged = "\n".join(lines[start - 1:min(end, start + MAX_SNIPPET_LINES - 1, len(lines))])
+    return "sha256:" + hashlib.sha256(normalize_snippet(flagged).encode()).hexdigest()
+
+
 def run_semgrep(src: str) -> dict:
     output = json.loads(run_command([
         "semgrep", "scan", "--json", "--oss-only", "--metrics=off", "--disable-version-check",
@@ -84,7 +107,7 @@ def run_semgrep(src: str) -> dict:
     if not isinstance(output.get("version"), str) or not output["version"]:
         raise ValueError("missing Semgrep version")
     # Keep only finding metadata. Source lines and metavariables can contain credentials.
-    rows = []
+    rows, cache = [], {}
     for row in output["results"]:
         extra = row["extra"]
         if not isinstance(row["check_id"], str) or extra["severity"] not in {"ERROR", "WARNING", "INFO"}:
@@ -97,9 +120,12 @@ def run_semgrep(src: str) -> dict:
         line = row["start"]["line"]
         if type(line) is not int or line < 1:
             raise ValueError("invalid scanner line")
-        rows.append({"check_id": row["check_id"], "path": relative_file(row["path"]), "start": {"line": line},
-                     "extra": {"message": extra["message"], "severity": extra["severity"],
-                               "metadata": {"cwe": cwe}}})
+        end = row.get("end", {}).get("line", line)
+        end = end if type(end) is int and end >= line else line
+        relative = relative_file(row["path"])
+        rows.append({"check_id": row["check_id"], "path": relative, "start": {"line": line},
+                     "extra": {"message": extra["message"], "severity": extra["severity"], "metadata": {"cwe": cwe},
+                               "lines": code_digest(src, relative, line, end, cache)}})
     safe_output = {"results": rows}
     parse_semgrep(safe_output)  # validate against the processor's existing parser before uploading
     return {"tool": "semgrep", "tool_version": output["version"], "output": safe_output}
@@ -194,8 +220,10 @@ def main() -> None:
         error = "SAST scan exceeded its time limit"
     except UnsafeArchiveError:
         error = "Source archive failed safety validation"
-    except Exception:
+    except Exception as exc:
         # Exception text, filenames and scanner output may contain credentials or attacker-controlled strings.
+        # The class name never does, and without it a failed scan cannot be debugged from CloudWatch.
+        log.warning("job %s sast scan failed: %s", job_id, type(exc).__name__)
         error = "SAST worker could not complete the scan"
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)

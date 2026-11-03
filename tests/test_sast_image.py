@@ -120,3 +120,10 @@ def test_real_worker_rejects_a_hostile_zip_before_any_scanner(tmp_path):
     envelope = scan(tmp_path, {"../escape.py": "raise RuntimeError('never execute')"})
     assert envelope["error"] == "Source archive failed safety validation"
     assert envelope["reports"] == []
+
+
+def test_real_findings_of_one_rule_in_one_file_have_distinct_fingerprints(tmp_path):
+    files = {"routes.js": 'function a(req, db) { db.query("SELECT " + req.params.id); }\n'
+                          'function b(req, db) { db.query("DELETE " + req.params.ref); }\n'}
+    findings = [f for f in parse_envelope(scan(tmp_path, files)) if f.tool == "semgrep"]
+    assert len(findings) == 2 and len({fingerprint(f) for f in findings}) == 2

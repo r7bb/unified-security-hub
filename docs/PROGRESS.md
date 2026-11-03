@@ -80,12 +80,23 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 ## Shared
 
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
-* [ ] **S2 Demo script** for the final presentation, rehearsed end to end.
+* [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation.
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-10-31, Rohit (with Claude), S2 demo script draft
+
+#### Done
+
+* `docs/DEMO.md`: preparation checklist, a 10 minute run of show (who, what, which success criterion each segment proves, which task it depends on), the seven proposal metrics with how to measure each, and fallbacks for credentials expiring, a missed webhook and a slow first scan. Built from slide 9 of the proposal.
+
+**Not yet verified:** not rehearsed; S2 stays open until a full rehearsal on AWS with measured numbers.
+
+**Next for Rohit:** Learner Lab credentials, then the AWS checks and a rehearsal.
+**Next for Allen:** read DEMO.md; segments 2, 4 and 5 are yours and depend on B1, B2, B4 and B5.
 
 ### 2026-10-31, Rohit (with Claude), S1 threat tests
 

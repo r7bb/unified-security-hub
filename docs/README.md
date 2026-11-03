@@ -5,6 +5,7 @@
 | [PROGRESS.md](PROGRESS.md) | Task list and session log. Update this every session. |
 | [CONTRACTS.md](CONTRACTS.md) | Shared interfaces. Change it only with both track owners. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The design we build toward, the slide 3 diagram, and answers to the proposal review. |
+| [DEMO.md](DEMO.md) | Run of show for the final presentation, mapped to the proposal's success criteria. |
 | [DECISIONS.md](DECISIONS.md) | Numbered design choices, D1 onward. |
 | [THREAT_MODEL.md](THREAT_MODEL.md) | STRIDE rows, the code that implements them, and the tests. |
 | [adr/](adr/README.md) | Where a new architecture decision record goes. |

@@ -87,6 +87,21 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Allen (with Codex), open PR review and integration
+
+#### Done
+
+* Reviewed all ten open PRs against repository standards and their task requirements. Squash merged the ready A3, A4, A8, S1, S2, S3 and S4 changes in dependency order, preserving both contributors' shared log and runbook additions when syncing with main.
+* Python 3.12 tests and Ruff passed on synchronized branch heads. GitHub checks are required on each final head before merging. Application code in the original checkout was preserved.
+* CONTRACTS C6 changes in S1 document requester validation; producers, consumers and regression tests were reviewed together.
+* Left PR #4 draft: login throttling trusts a client-controlled forwarding-header entry, regression tests are missing, and the branch conflicts. Its author cannot supply the required teammate review.
+* Left PR #22 draft: D13 still needs explicit joint agreement and the pentest worker allowlist handoff. Review comments are posted on both drafts.
+
+**Not yet verified:** live AWS deployment and smoke/load/reaper checks, demo rehearsal, measured spend, and the deployed console flow. Their acceptance boxes remain open.
+
+**Next for Rohit:** A2 with fresh Learner Lab credentials, then the documented smoke and fake-worker runs; review PR #4 after Allen fixes it.
+**Next for Allen:** fix PR #4's trusted client address and add regression tests, resolve its main conflicts, then B1; discuss D13 before completing the private-target worker integration.
+
 ### 2026-10-31, Rohit (with Claude), S4 cost estimate
 
 #### Done

@@ -82,10 +82,37 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
-* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions.
+* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 49 USD a month if left running, about 0.06 USD per session hour.
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-02, Allen (with Codex), open PR review and integration
+
+#### Done
+
+* Reviewed all ten open PRs against repository standards and their task requirements. Squash merged the ready A3, A4, A8, S1, S2, S3 and S4 changes in dependency order, preserving both contributors' shared log and runbook additions when syncing with main.
+* Python 3.12 tests and Ruff passed on synchronized branch heads. GitHub checks are required on each final head before merging. Application code in the original checkout was preserved.
+* CONTRACTS C6 changes in S1 document requester validation; producers, consumers and regression tests were reviewed together.
+* Left PR #4 draft: login throttling trusts a client-controlled forwarding-header entry, regression tests are missing, and the branch conflicts. Its author cannot supply the required teammate review.
+* Left PR #22 draft: D13 still needs explicit joint agreement and the pentest worker allowlist handoff. Review comments are posted on both drafts.
+
+**Not yet verified:** live AWS deployment and smoke/load/reaper checks, demo rehearsal, measured spend, and the deployed console flow. Their acceptance boxes remain open.
+
+**Next for Rohit:** A2 with fresh Learner Lab credentials, then the documented smoke and fake-worker runs; review PR #4 after Allen fixes it.
+**Next for Allen:** fix PR #4's trusted client address and add regression tests, resolve its main conflicts, then B1; discuss D13 before completing the private-target worker integration.
+
+### 2026-10-31, Rohit (with Claude), S4 cost estimate
+
+#### Done
+
+* `docs/COST.md`: unit prices read from the AWS pricing pages, a per component monthly estimate, per session hour costs, and a comparison with the proposal.
+* Finding: left running all month the built design is about 49 USD, over the 35 USD target. The proposal did not count public IPv4 charges (about 11 USD a month for the ALB and the API task), and the Fargate API task is about 3 USD more than the t3.small. Per session hour it is about 0.06 USD, so with `make destroy` after every session the real spend stays small.
+
+**Not yet verified:** the measured column needs Learner Lab spend after a full session.
+
+**Next for Rohit:** Learner Lab credentials, then measure.
+**Next for Allen:** worth knowing for the report: the 35 USD figure needs updating.
 
 ### 2026-10-31, Rohit (with Claude), warnings guarded in CI
 

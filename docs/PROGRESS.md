@@ -87,6 +87,19 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-10-29, Rohit (with Claude), A3 smoke test ready
+
+#### Done
+
+* `scripts/smoke_processor.py` (`make smoke`): two runs on a fresh project with the Semgrep sample, checking findings rows, a SARIF 2.1.0 file and `COMPLETED`, and zero NEW on the second run. A moto test runs it against the real processor code, standing in for the S3 event.
+* The Semgrep sample moved to `tests/fixtures/semgrep.json`, shared by `test_normalize.py` and the smoke script.
+* Still no AWS credentials on this laptop, so A2 has not started.
+
+**Not yet verified:** A3's check (the script passing against real AWS) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, `make state`, `make secrets`, A2, then `make smoke`. A4 fake worker next in code.
+**Next for Allen:** unchanged, see Next steps. PR #4 now conflicts with `main`; merge `main` into it before review.
+
 ### 2026-10-24, Rohit (with Claude), stack merged
 
 #### Done

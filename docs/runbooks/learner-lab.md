@@ -66,6 +66,16 @@ allows our artifacts bucket and ECR's layer bucket.
 A private pentest still needs D13 settled: `validate_target_url` blocks private
 addresses, so it has no valid target until the VPC allowlist lands with tests.
 
+## Smoke test the processor (A3)
+
+After `make apply`, `make smoke` creates two jobs on a fresh `smoke/...`
+project, uploads the Semgrep sample as each job's report, and waits for the
+processor. It passes when both jobs end `COMPLETED` with findings rows and a
+SARIF file, and the second run reports zero NEW findings. The first run finds
+a new high severity issue, so expect one alert email per run. The `smoke/...`
+jobs, findings, reports and SARIF files stay behind so you can look at them;
+they show up in job listings with requester `smoke`.
+
 ## Tracing a scan
 
 Every alarm emails the SNS topic (set `alert_email`): the dead letter queue,

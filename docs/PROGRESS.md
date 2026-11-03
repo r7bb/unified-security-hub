@@ -101,7 +101,6 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 **Next for Rohit:** S1 threat tests that need no AWS (T3, T4, T6). Learner Lab credentials when ready.
 **Next for Allen:** unchanged; see Next steps.
 
-
 ### 2026-10-29, Rohit (with Claude), A4 fake worker ready
 
 #### Done

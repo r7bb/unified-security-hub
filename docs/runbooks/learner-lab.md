@@ -82,7 +82,6 @@ still unfinished after 15 minutes, and at least 95 percent complete. Poll
 latency is printed but does not decide the result.
 The jobs land in a `load/...` project. The key comes from `USH_API_KEY` or SSM.
 
-
 ## Fake worker end to end (A4) and reaper checks (A7)
 
 ```bash

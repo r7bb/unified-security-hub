@@ -107,3 +107,20 @@ def test_the_scan_message_matches_contract_c2():
            "target_url": "http://10.20.1.10:3000", "project": "ignored"}
     assert scan_message(job) == {"job_id": "j1", "scan_types": ["sast", "pentest"],
                                  "source_key": "uploads/j1/source.zip", "target_url": "http://10.20.1.10:3000"}
+
+
+@pytest.mark.parametrize("requester", ["", "   "])
+def test_t3_a_job_must_say_who_asked_for_it(requester):
+    from ush_core.jobs import new_job_item
+
+    with pytest.raises(ValueError, match="requester"):
+        new_job_item(job_id="j1", project="p", branch="main", scan_types=["sast"], requester=requester,
+                     source="dashboard", status="AWAITING_UPLOAD", created_at="2026-10-30T12:00:00+00:00")
+
+
+def test_t3_a_job_must_say_when_it_was_created():
+    from ush_core.jobs import new_job_item
+
+    with pytest.raises(ValueError, match="created_at"):
+        new_job_item(job_id="j1", project="p", branch="main", scan_types=["sast"], requester="allen",
+                     source="dashboard", status="AWAITING_UPLOAD", created_at="")

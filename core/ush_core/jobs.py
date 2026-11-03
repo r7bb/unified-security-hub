@@ -68,7 +68,14 @@ def overdue(job: dict, now: datetime, limits: Timeouts) -> list[tuple[str, str, 
 
 def new_job_item(*, job_id: str, project: str, branch: str, scan_types: list[str], requester: str, source: str,
                  status: str, created_at: str, **extra) -> dict:
-    """A jobs table item (docs/CONTRACTS.md C4). Extra fields that are None are left out."""
+    """A jobs table item (docs/CONTRACTS.md C4). Extra fields that are None are left out.
+
+    Every job names who asked for it and when (threat model T3), so neither may be blank.
+    """
+    if not requester.strip():
+        raise ValueError("a job needs a requester")
+    if not created_at:
+        raise ValueError("a job needs a created_at timestamp")
     item = {
         "job_id": job_id, "project": project, "branch": branch,
         "project_branch": f"{project}#{branch}", "scan_types": scan_types,

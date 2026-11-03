@@ -98,6 +98,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 **Not yet verified:** on AWS (B3 needs A2).
 
 **Handoff for Allen** (follow ups, not blockers):
+
 * Gitleaks `dir` mode skips `.git/`: a token in an uploaded `.git/config` is not reported (checked with the image).
 * D12 now says the team builds the scanners; please point to where the course confirmed that, since the original text cited the brief.
 * Pin Semgrep's transitive dependencies with hashes (`--require-hashes`), consider a CI job that builds the image and runs `tests/test_sast_image.py`, and consider Semgrep `--max-memory` against the 1 GB task.

@@ -87,6 +87,15 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-10-31, Rohit (with Claude), warnings guarded in CI
+
+#### Done
+
+* CI has a `lint` job running Pyright and markdownlint at pinned versions, so the zero warning state from the earlier cleanup cannot drift. CI ruff now covers `scripts/` too. `make check` runs everything CI does except the dashboard build, and AGENTS.md points to it.
+
+**Next for Rohit:** S4 cost estimate for the new design; Learner Lab credentials when ready.
+**Handoff for Allen:** `.github/workflows/ci.yml` changed (shared). Run `make check` before pushing.
+
 ### 2026-10-31, Rohit (with Claude), S3 security posture draft
 
 #### Done

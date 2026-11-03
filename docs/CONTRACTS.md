@@ -96,12 +96,12 @@ All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If t
 | Method and path | Purpose |
 |---|---|
 | `GET /health` | ALB health check |
-| `POST /api/scans` | body `project, branch, scan_types, target_id?, requester`. Returns `job_id` and, for SAST, a presigned POST (`upload.url`, `upload.fields`) valid 15 min |
+| `POST /api/scans` | body `project, branch, scan_types, target_id?, requester` (`requester` must not be blank; 422 otherwise). Returns `job_id` and, for SAST, a presigned POST (`upload.url`, `upload.fields`) valid 15 min |
 | `POST /api/scans/{id}/start` | after the browser upload; validates the zip and queues the job |
 | `GET /api/scans/{id}` | job item plus `report_links` (expire in 15 min) |
 | `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
 | `GET /api/findings?project=&branch=&status=` | findings for a branch |
-| `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` |
+| `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` (`requester` must not be blank; 422 otherwise) |
 | `POST /api/targets` | body `base_url, owner`. A target in our private subnets (D13) must be an IP address, not a name. Returns `target_id`, `token` and where to serve it |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
 | `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

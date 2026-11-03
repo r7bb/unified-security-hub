@@ -1,15 +1,11 @@
+import json
+from pathlib import Path
+
 from ush_core.models import ScanType
 from ush_core.normalize import parse_envelope, to_sarif
 from ush_core.severity import Severity
 
-SEMGREP = {"results": [{
-    "check_id": "javascript.express.sqli",
-    "path": "routes/users.js",
-    "start": {"line": 42},
-    "extra": {"message": "Possible SQL injection", "severity": "ERROR",
-              "lines": "db.query('SELECT * FROM users WHERE id=' + req.params.id)",
-              "metadata": {"cwe": ["CWE-89: SQL Injection"]}},
-}]}
+SEMGREP = json.loads((Path(__file__).parent / "fixtures" / "semgrep.json").read_text())
 
 ZAP = {"site": [{"alerts": [{
     "pluginid": "40018", "alert": "SQL Injection", "riskcode": "3", "cweid": "89",

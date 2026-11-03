@@ -57,3 +57,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+      # Route tests start the production server, so they run after the build.
+      - run: npm test

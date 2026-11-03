@@ -87,6 +87,18 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Rohit (with Claude), review of PR #4 (B4 console hardening)
+
+#### Done
+
+* Reviewed the sign in, throttle, BFF and session code: the throttle keys on the address the ALB appends, sign in and BFF POSTs need JSON and a matching Origin, BFF paths are allowlisted and pinned under `/api/` on the API origin, the API key stays server side, sessions and passwords use HMAC with constant time compares. No blocking issue.
+* Verified: typecheck, lint and production build clean; `npm test` 12 of 12 after the build.
+* Took Allen's CI handoff: the dashboard CI job now runs `npm test` after `npm run build`.
+
+**Not yet verified:** on the deployed ALB (B4).
+
+**Handoff for Allen:** low priority: the sign in failure map is never pruned, so it grows with every distinct address; prune expired entries when it gets large.
+
 ### 2026-11-02, Allen (with Codex), B4 console review fixes
 
 #### Done

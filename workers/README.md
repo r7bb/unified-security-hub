@@ -10,7 +10,7 @@ docker build -f workers/pentest/Dockerfile -t ush-pentest .
 
 | Directory | Scanner | Task |
 |---|---|---|
-| [sast](sast/README.md) | Course scanner pending D12; lifecycle wrapper in progress | B1 |
+| [sast](sast/README.md) | Pinned Semgrep and Gitleaks, bundled offline rules | B1 |
 | [pentest](pentest/README.md) | ZAP against an owned API | B2 |
 | [fake](fake/README.md) | Canned report, crash or hang (Rohit) | A4, A7 |
 

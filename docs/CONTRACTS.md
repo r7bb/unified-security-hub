@@ -20,7 +20,7 @@ Rules for every worker:
 
 * Runs as a non root user with a read only root filesystem. The only writable path is `/scratch` (create it in the Dockerfile owned by the image user).
 * Never executes or installs submitted code. Extract with `ush_core.safe_zip.safe_extract_or_clean`.
-* Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor.
+* Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor. Use `IfNoneMatch="*"` to preserve an existing worker or reaper report (D16); retry only conditional conflicts with a bound.
 * Exits 0 after writing the envelope, even when the envelope carries an error.
 * Stops scanning before `SCAN_TIMEOUT_SECONDS` and writes an envelope with `error` set. The reaper stops a task that overruns it by 5 minutes and writes the error envelope itself (D16).
 * A report that arrives after its scan is `COMPLETED` or `FAILED` is ignored.
@@ -59,6 +59,8 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 ```
 
 `tool` must have a parser registered in `normalize.PARSERS`. Supported now: `semgrep` (native `--json`), `gitleaks` (JSON report), `zap` (traditional JSON report).
+
+B1 includes `tool_version` for each tool. SAST adapters retain the native finding structures but omit source lines, metavariables, matches and secret values before uploading. Findings use source-relative file paths. Tool failures or incomplete reports produce an error envelope, never an empty clean result.
 
 ## C4 DynamoDB tables
 

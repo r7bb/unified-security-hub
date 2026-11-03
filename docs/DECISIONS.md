@@ -24,7 +24,7 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D11 Gitleaks output.** The parser drops the secret and match text. Only rule, file and line are stored.
 
-**D12 Course scanners.** The course brief and our proposal (slides 2 and 3) say the workers run the course provided `sast/` and `pentest/` scanners. Semgrep, Gitleaks and ZAP are context only. The pipeline does not care which tool runs, as long as the worker writes a C3 envelope whose `tool` has a parser in `normalize.PARSERS`. **Open:** get the course `sast/` and `pentest/` code, learn its output format, and add a parser and test for each (B1, B2). The supported tool list in CONTRACTS C3 changes when that lands.
+**D12 Scanner implementation (corrected 2026-11-02).** Allen clarified that no scanner code is supplied by the course: the team builds the workers. B1 uses pinned Semgrep and Gitleaks with project-owned offline code rules and Gitleaks' bundled secret rules; B2 builds the ZAP worker. Reuse the existing C3 tool names and parsers. The earlier instruction to obtain course `sast/` and `pentest/` code was an incorrect assumption; D22 records the implementation choices.
 
 **D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2.
 
@@ -78,3 +78,13 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
   * reaper failures
   * stuck scans found by the sweep
   * ALB 5xx
+
+**D22 Offline SAST implementation.** B1 runs Semgrep 1.183.0 and Gitleaks 8.30.1 in one non-root image, with a digest-pinned Python 3.12 base. Gitleaks release archives are SHA256 checked for amd64 and arm64. Python scanner/SDK versions are pinned; their transitive dependencies follow the upstream dependency constraints.
+
+* The nine project-owned Semgrep rules cover selected Python, JavaScript/TypeScript and Java code patterns: request-derived SQL/shell commands, dynamic evaluation, unsafe Python YAML loaders and disabled Python TLS verification. This is an initial rule pack, not comprehensive detection; OSS taint analysis does not prove whole-program safety. The B5 benchmark remains separate.
+* Gitleaks uses its embedded default rules through an explicit trusted config. Both scanners ignore uploaded suppression controls: Semgrep ignore files, Git ignores and `nosemgrep` comments; Gitleaks configs, ignore files and allow-comments. Gitleaks also loads a source-root ignore file despite the explicit CLI ignore path, so the worker temporarily scans that file under a fresh ordinary filename and maps findings back to its original name; its contents are still scanned. Suppression remains an API finding action with a recorded reason. The pinned Semgrep version supports the internal `--x-ignore-semgrepignore-files` flag; image acceptance tests must recheck this on upgrades.
+* Binaries and rules are installed at build time. Runtime metrics/version checks are disabled; scans pass with no network. The worker never executes/imports/builds/installs uploaded source.
+* Before upload, report adapters validate findings and keep only rule, message, severity/CWE, relative file and line metadata. Source snippets, metavariables, matches and secret values are omitted. C3 retains the existing native tool structures with optional sensitive fields removed; existing parsers need no change.
+* One scan-wide deadline covers download, extraction and both tools; interrupts kill scanner process groups. Report writes preserve the first report using `IfNoneMatch="*"` and retry only conditional conflicts, bounded to three attempts.
+
+Sources: [Semgrep CLI](https://docs.semgrep.dev/cli-reference), [Gitleaks config and CLI](https://github.com/gitleaks/gitleaks/tree/v8.30.1), [Gitleaks release checksums](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1).

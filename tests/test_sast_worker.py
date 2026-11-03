@@ -191,3 +191,111 @@ def test_timeout_kills_scanner_descendants(worker, monkeypatch):
         time.sleep(0.01)
     else:
         pytest.fail("scanner descendant survived the deadline")
+
+
+def semgrep_result():
+    return {"version": "1.183.0", "errors": [], "results": [
+        {"check_id": "ush.fixture", "path": "app.py", "start": {"line": 4},
+         "extra": {"message": "Unsafe SQL", "severity": "ERROR", "metadata": {"cwe": ["CWE-89"]},
+                   "lines": "private-credential", "metavars": {"$QUERY": {"abstract_content": "private-credential"}}}},
+    ]}
+
+
+def test_semgrep_removes_source_text_and_metavariables_before_upload(worker, monkeypatch):
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: json.dumps(semgrep_result()))
+    section = worker.run_semgrep("/unused")
+    assert "private-credential" not in json.dumps(section)
+    assert section["tool_version"] == "1.183.0"
+    assert parse_envelope({"reports": [section]})[0].snippet is None
+
+
+@pytest.mark.parametrize("output", [{}, {"version": "fixture", "results": [], "errors": [{"type": "Timeout"}]},
+                                    {"version": "fixture", "results": None}, {"results": []}])
+def test_semgrep_incomplete_report_cannot_become_a_clean_scan(worker, monkeypatch, output):
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: json.dumps(output))
+    with pytest.raises(ValueError):
+        worker.run_semgrep("/unused")
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "../escape.py", "a/../../escape.py", "C:\\escape.py"])
+def test_scanner_report_must_locate_findings_inside_source(worker, monkeypatch, path):
+    output = semgrep_result()
+    output["results"][0]["path"] = path
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: json.dumps(output))
+    with pytest.raises(ValueError):
+        worker.run_semgrep("/unused")
+
+
+def test_gitleaks_removes_match_secret_and_other_unneeded_fields(worker, monkeypatch):
+    output = [{"RuleID": "fixture", "Description": "Hardcoded credential", "File": "settings.py", "StartLine": 2,
+               "Secret": "private-credential", "Match": "token=private-credential"}]
+    Path(worker.SCRATCH, "gitleaks.json").write_text(json.dumps(output))
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: "8.30.1")
+    section = worker.run_gitleaks("/unused")
+    assert "private-credential" not in json.dumps(section)
+    assert len(parse_envelope({"reports": [section]})) == 1
+
+
+def test_gitleaks_missing_or_malformed_report_is_a_failure(worker, monkeypatch):
+    monkeypatch.setattr(worker, "run_command", lambda *args, **kwargs: "8.30.1")
+    with pytest.raises(FileNotFoundError):
+        worker.run_gitleaks("/unused")
+    Path(worker.SCRATCH, "gitleaks.json").write_text("null")
+    with pytest.raises(ValueError):
+        worker.run_gitleaks("/unused")
+
+
+def test_tampered_gitleaks_release_is_refused_before_installation(monkeypatch):
+    spec = importlib.util.spec_from_file_location("install_gitleaks", ROOT / "workers/sast/install_gitleaks.py")
+    assert spec and spec.loader
+    installer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(installer)
+    monkeypatch.setattr(installer.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(installer.urllib.request, "urlopen", lambda *args, **kwargs: io.BytesIO(b"tampered"))
+    with pytest.raises(ValueError, match="checksum"):
+        installer.main()
+
+
+def test_scan_deadline_cannot_be_mistaken_for_retryable_storage_io(worker, monkeypatch):
+    monkeypatch.setenv("SCAN_TIMEOUT_SECONDS", "1")
+
+    def io_retrying_download(bucket, key):
+        try:
+            time.sleep(20)
+        except OSError:
+            pytest.fail("the scan deadline was classified as retryable storage I/O")
+
+    monkeypatch.setattr(worker, "scan_source", io_retrying_download)
+    worker.main()
+    assert report(worker)["error"] == "SAST scan exceeded its time limit"
+
+
+def test_uploaded_ignore_contents_are_scanned_under_an_alias_and_restored_on_failure(worker):
+    original = Path(worker.SCRATCH, ".gitleaksignore")
+    original.write_text("settings.py:github-pat:1\n")
+    with pytest.raises(RuntimeError):
+        with worker.neutralize_uploaded_ignore(worker.SCRATCH) as aliases:
+            assert not original.exists()
+            assert len(aliases) == 1
+            temporary = Path(worker.SCRATCH, next(iter(aliases)))
+            assert temporary.read_text() == "settings.py:github-pat:1\n"
+            assert aliases[temporary.name] == ".gitleaksignore"
+            raise RuntimeError("scanner failure")
+    assert original.read_text() == "settings.py:github-pat:1\n"
+    assert not list(Path(worker.SCRATCH).glob("ush-policy-*.txt"))
+
+
+def test_fatal_upload_failure_exits_nonzero_without_exposing_exception_text(worker, monkeypatch, caplog):
+    def failed():
+        raise RuntimeError("private-credential in a transport failure")
+
+    monkeypatch.setattr(worker, "main", failed)
+    assert worker.entrypoint() == 1
+    assert JOB_ID in caplog.text
+    assert "private-credential" not in caplog.text
+
+
+def test_handled_scan_error_still_exits_zero_after_delivering_its_envelope(worker):
+    # No source object: main emits a safe error envelope rather than crashing silently.
+    assert worker.entrypoint() == 0
+    assert "error" in report(worker)

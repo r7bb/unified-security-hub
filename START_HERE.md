@@ -128,7 +128,7 @@ claude
 First prompt:
 > I'm Allen. Read AGENTS.md, docs/PROGRESS.md, docs/CONTRACTS.md and docs/DECISIONS.md, then start task B1.
 
-B1 is local Docker work, so Allen does not need AWS until B3. Read D12 in `docs/DECISIONS.md` first: B1 starts by getting the course provided `sast/` scanner and adding its parser.
+B1 is local Docker work, so Allen does not need AWS until B3. Read D12 and D22 in `docs/DECISIONS.md` first: the team builds the worker using pinned Semgrep and Gitleaks with offline rules and the existing parsers.
 
 ## Part 5. Working together without conflicts
 

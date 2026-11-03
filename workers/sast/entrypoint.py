@@ -1,6 +1,6 @@
 """SAST worker (B1): bounded scanning and one C3 report per job.
 
-The Semgrep/Gitleaks adapters remain placeholders until the course scanner arrives (D12).
+Runs pinned Semgrep/Gitleaks binaries against bundled offline rules (D12, D22).
 Submitted source is extracted and analyzed, never executed, imported, built or installed.
 """
 
@@ -9,6 +9,10 @@ import logging
 import os
 import signal
 import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone
 
 import boto3
@@ -16,6 +20,7 @@ from boto3.s3.transfer import TransferConfig
 from botocore.exceptions import ClientError
 
 from ush_core.envelope import build_envelope
+from ush_core.normalize import parse_gitleaks, parse_semgrep
 from ush_core.safe_zip import UnsafeArchiveError, safe_extract_or_clean
 
 SCRATCH = "/scratch"
@@ -25,19 +30,23 @@ log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
 
+class ScanDeadlineExceeded(Exception):
+    """A worker deadline, distinct from retryable network/socket timeouts."""
+
+
 def scan_expired(signum: int, frame: object) -> None:
     """Interrupt download, extraction or scanner execution when the job's time box ends."""
-    raise TimeoutError("scan time limit exceeded")
+    raise ScanDeadlineExceeded("scan time limit exceeded")
 
 
-def run_command(command: list[str]) -> str:
+def run_command(command: list[str], *, cwd: str | None = None) -> str:
     """Kill the scanner's entire process group when the worker is interrupted.
 
     Commands come only from the baked-in adapter, never from submitted source or job data.
     Scanner output is captured rather than sent to logs, which may otherwise expose secrets.
     """
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          text=True, start_new_session=True) as process:
+                          text=True, start_new_session=True, cwd=cwd) as process:
         try:
             stdout, _ = process.communicate()
         except BaseException:
@@ -53,18 +62,95 @@ def run_command(command: list[str]) -> str:
         return stdout
 
 
+def relative_file(value: str) -> str:
+    """Accept only a source-relative scanner location for stable finding fingerprints."""
+    if not isinstance(value, str) or not value or "\x00" in value or "\\" in value:
+        raise ValueError("invalid scanner path")
+    path = PurePosixPath(value)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("scanner path escaped source")
+    return str(path)
+
+
 def run_semgrep(src: str) -> dict:
-    # TODO(B1): replace the placeholder adapters with the course scanner and its native parser (D12).
-    output = run_command(["semgrep", "scan", "--json", "--metrics=off", "--config", "/rules", src])
-    return {"tool": "semgrep", "output": json.loads(output)}
+    output = json.loads(run_command([
+        "semgrep", "scan", "--json", "--oss-only", "--metrics=off", "--disable-version-check",
+        "--config", "/rules/semgrep.yml", "--no-git-ignore", "--x-ignore-semgrepignore-files",
+        "--disable-nosem", "--no-rewrite-rule-ids", "--strict", "--jobs", "1",
+        "--max-target-bytes", "52428800", ".",
+    ], cwd=src))
+    if not isinstance(output, dict) or not isinstance(output.get("results"), list) or output.get("errors"):
+        raise ValueError("invalid or incomplete Semgrep report")
+    if not isinstance(output.get("version"), str) or not output["version"]:
+        raise ValueError("missing Semgrep version")
+    # Keep only finding metadata. Source lines and metavariables can contain credentials.
+    rows = []
+    for row in output["results"]:
+        extra = row["extra"]
+        if not isinstance(row["check_id"], str) or extra["severity"] not in {"ERROR", "WARNING", "INFO"}:
+            raise ValueError("invalid Semgrep finding")
+        if not isinstance(extra["message"], str):
+            raise ValueError("invalid Semgrep message")
+        cwe = extra.get("metadata", {}).get("cwe", [])
+        if not isinstance(cwe, (str, list)) or (isinstance(cwe, list) and not all(isinstance(c, str) for c in cwe)):
+            raise ValueError("invalid Semgrep CWE")
+        line = row["start"]["line"]
+        if type(line) is not int or line < 1:
+            raise ValueError("invalid scanner line")
+        rows.append({"check_id": row["check_id"], "path": relative_file(row["path"]), "start": {"line": line},
+                     "extra": {"message": extra["message"], "severity": extra["severity"],
+                               "metadata": {"cwe": cwe}}})
+    safe_output = {"results": rows}
+    parse_semgrep(safe_output)  # validate against the processor's existing parser before uploading
+    return {"tool": "semgrep", "tool_version": output["version"], "output": safe_output}
+
+
+@contextmanager
+def neutralize_uploaded_ignore(src: str) -> Iterator[dict[str, str]]:
+    """Gitleaks always loads source/.gitleaksignore, even with an explicit ignore path.
+
+    Move that policy file to a fresh ordinary text filename for the scan, preserving its
+    contents for secret detection. Map any finding back to the original source filename.
+    """
+    original = Path(src) / ".gitleaksignore"
+    if not original.is_file():
+        yield {}
+        return
+    descriptor, name = tempfile.mkstemp(prefix="ush-policy-", suffix=".txt", dir=src)
+    os.close(descriptor)
+    temporary = Path(name)
+    original.replace(temporary)
+    try:
+        yield {temporary.name: original.name}
+    finally:
+        temporary.replace(original)
 
 
 def run_gitleaks(src: str) -> dict:
     report = os.path.join(SCRATCH, "gitleaks.json")
-    run_command(["gitleaks", "detect", "--no-git", "--source", src, "--report-format", "json",
-                 "--report-path", report, "--exit-code", "0", "--redact"])
-    with open(report) as fh:
-        return {"tool": "gitleaks", "output": json.load(fh)}
+    with neutralize_uploaded_ignore(src) as aliases:
+        run_command(["gitleaks", "dir", ".", "--config", "/rules/gitleaks.toml", "--gitleaks-ignore-path",
+                     "/rules/.gitleaksignore", "--ignore-gitleaks-allow", "--report-format", "json",
+                     "--report-path", report, "--exit-code", "0", "--redact=100", "--no-banner"], cwd=src)
+        with open(report) as fh:
+            output = json.load(fh)
+        if not isinstance(output, list):
+            raise ValueError("invalid Gitleaks report")
+        rows = []
+        for row in output:
+            line = row["StartLine"]
+            if type(line) is not int or line < 1 or not isinstance(row["RuleID"], str):
+                raise ValueError("invalid Gitleaks finding")
+            if not isinstance(row["Description"], str):
+                raise ValueError("invalid Gitleaks description")
+            filename = relative_file(row["File"])
+            rows.append({"RuleID": row["RuleID"], "Description": row["Description"],
+                         "File": aliases.get(filename, filename), "StartLine": line})
+    parse_gitleaks(rows)
+    version = run_command(["gitleaks", "version"]).strip()
+    if not version:
+        raise ValueError("missing Gitleaks version")
+    return {"tool": "gitleaks", "tool_version": version, "output": rows}
 
 
 def scan_source(bucket: str, source_key: str) -> list[dict]:
@@ -104,7 +190,7 @@ def main() -> None:
             raise ValueError("invalid timeout")
         signal.setitimer(signal.ITIMER_REAL, seconds)
         reports = scan_source(bucket, os.environ["SOURCE_KEY"])
-    except TimeoutError:
+    except ScanDeadlineExceeded:
         error = "SAST scan exceeded its time limit"
     except UnsafeArchiveError:
         error = "Source archive failed safety validation"
@@ -119,5 +205,15 @@ def main() -> None:
     log.info("job %s sast report handled (%s)", job_id, "error" if error else "success")
 
 
+def entrypoint() -> int:
+    """Keep fatal storage/configuration exception text out of container logs; let the reaper act."""
+    try:
+        main()
+    except Exception:
+        log.error("job %s sast worker could not deliver its report", os.environ.get("JOB_ID", "unknown"))
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(entrypoint())

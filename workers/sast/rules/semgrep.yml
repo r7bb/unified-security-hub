@@ -1,0 +1,116 @@
+rules:
+  - id: ush.python.sql-injection
+    languages: [python]
+    message: Request data reaches a SQL statement. Use a parameterized query.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.args.get(...)
+      - pattern: $REQ.args[$KEY]
+      - pattern: $REQ.form.get(...)
+      - pattern: $REQ.json.get(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($QUERY, ...)
+              - pattern: $DB.executemany($QUERY, ...)
+          - focus-metavariable: $QUERY
+  - id: ush.python.command-injection
+    languages: [python]
+    message: Request data reaches a shell command. Avoid the shell and validate arguments.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-78: OS Command Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.args.get(...)
+      - pattern: $REQ.args[$KEY]
+      - pattern: $REQ.form.get(...)
+    pattern-sinks:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+  - id: ush.python.unsafe-eval
+    languages: [python]
+    message: Dynamic evaluation can execute untrusted code. Use a data parser instead.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-95: Eval Injection"]
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: ush.python.unsafe-yaml
+    languages: [python]
+    message: An unsafe YAML loader can instantiate objects. Use yaml.safe_load.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+    pattern-either:
+      - pattern: yaml.load($DATA)
+      - pattern: yaml.load($DATA, Loader=yaml.Loader)
+      - pattern: yaml.load($DATA, Loader=yaml.UnsafeLoader)
+  - id: ush.python.disabled-tls-verification
+    languages: [python]
+    message: TLS certificate verification is disabled.
+    severity: WARNING
+    metadata:
+      cwe: ["CWE-295: Improper Certificate Validation"]
+    pattern: requests.$METHOD(..., verify=False, ...)
+  - id: ush.javascript.sql-injection
+    languages: [javascript, typescript]
+    message: Request data reaches a SQL statement. Use a parameterized query.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.params.$FIELD
+      - pattern: $REQ.query.$FIELD
+      - pattern: $REQ.body.$FIELD
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($QUERY, ...)
+              - pattern: $DB.execute($QUERY, ...)
+          - focus-metavariable: $QUERY
+  - id: ush.javascript.command-injection
+    languages: [javascript, typescript]
+    message: Request data reaches child_process.exec. Avoid shell command construction.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-78: OS Command Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.params.$FIELD
+      - pattern: $REQ.query.$FIELD
+      - pattern: $REQ.body.$FIELD
+    pattern-sinks:
+      - pattern: $CP.exec(...)
+      - pattern: exec(...)
+  - id: ush.javascript.unsafe-eval
+    languages: [javascript, typescript]
+    message: Dynamic evaluation can execute untrusted code. Use a data parser instead.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-95: Eval Injection"]
+    pattern: eval(...)
+  - id: ush.java.sql-injection
+    languages: [java]
+    message: Request data reaches a SQL statement. Use a prepared statement with bound parameters.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-89: SQL Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.getParameter(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $STMT.executeQuery($QUERY, ...)
+              - pattern: $STMT.executeUpdate($QUERY, ...)
+              - pattern: $STMT.execute($QUERY, ...)
+          - focus-metavariable: $QUERY

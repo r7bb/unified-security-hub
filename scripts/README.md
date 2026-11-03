@@ -8,6 +8,7 @@
 | `trace_job.sh` | | Follows one job through tables, tasks, S3 and logs |
 | `smoke_processor.py` | `make smoke` | A3: processor smoke test against the deployed stack |
 | `create_secrets.sh` | `make secrets` | Writes the webhook secret, API key, and GitHub token to SSM |
+| `load_test.py` | `make load URL=...` | A8: a burst of 20 SAST scans through the API; passes at burst p95 300 ms or less, no errors, no lost jobs, 95 percent complete |
 
 Run them from the repository root. `build/` is gitignored. The Lambda build
 must stay in sync with `infra/terraform/lambda.tf`, which zips those directories.

@@ -1,4 +1,4 @@
-.PHONY: test lint build state init plan apply destroy images secrets load
+.PHONY: test lint build state init plan apply destroy images secrets load smoke
 
 test:            ## unit and threat tests
 	python -m pytest -q
@@ -34,3 +34,7 @@ secrets:
 
 load:            ## A8: burst of 20 scans through the API, make load URL=http://<alb dns>
 	python scripts/load_test.py --url $(URL)
+
+
+smoke:           ## A3: processor smoke test against the deployed stack
+	python scripts/smoke_processor.py

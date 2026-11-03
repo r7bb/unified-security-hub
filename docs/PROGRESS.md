@@ -101,6 +101,34 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 **Next for Rohit:** S1 threat tests that need no AWS (T3, T4, T6). Learner Lab credentials when ready.
 **Next for Allen:** unchanged; see Next steps.
 
+
+### 2026-10-29, Rohit (with Claude), A4 fake worker ready
+
+#### Done
+
+* `workers/fake/`: a fake SAST worker for A4, with `FAKE_MODE` `crash` and `hang` builds for A7's AWS check (worker exits 1 without a report, worker overruns its time box). Writes with `IfNoneMatch`, runs as UID 10001, works on a read only root filesystem.
+* Checked with 5 moto tests, and the built image under `docker run --read-only --network none`: crash exits 1, report mode loads the baked in sample and reaches the S3 upload, hang mode keeps running past its time box. That run caught a crash on import (the default sample path), fixed before commit.
+* `scripts/push_images.sh fake` pushes it as `ush/sast`; `FAKE_MODE` goes only to that build. Runbook has the A4 and A7 procedure.
+* `workers/fake/` sits in Track B's folder because PROGRESS assigns A4 to Rohit; the real workers are untouched.
+
+**Not yet verified:** A4's check (job goes `QUEUED`, `RUNNING`, `COMPLETED` within 60 s) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, then A2, `make smoke` (A3), the fake worker run (A4) and the A7 checks.
+**Next for Allen:** unchanged; see Next steps.
+
+### 2026-10-29, Rohit (with Claude), A3 smoke test ready
+
+#### Done
+
+* `scripts/smoke_processor.py` (`make smoke`): two runs on a fresh project with the Semgrep sample, checking findings rows, a SARIF 2.1.0 file and `COMPLETED`, and zero NEW on the second run. A moto test runs it against the real processor code, standing in for the S3 event.
+* The Semgrep sample moved to `tests/fixtures/semgrep.json`, shared by `test_normalize.py` and the smoke script.
+* Still no AWS credentials on this laptop, so A2 has not started.
+
+**Not yet verified:** A3's check (the script passing against real AWS) needs A2.
+
+**Next for Rohit:** Learner Lab credentials, `make state`, `make secrets`, A2, then `make smoke`. A4 fake worker next in code.
+**Next for Allen:** unchanged, see Next steps. PR #4 now conflicts with `main`; merge `main` into it before review.
+
 ### 2026-10-24, Rohit (with Claude), stack merged
 
 #### Done

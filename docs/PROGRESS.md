@@ -87,6 +87,21 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-02, Allen (with Codex), B1 lifecycle foundation
+
+#### Done
+
+* Started B1 independently from current main on `allen/b1-sast-worker`; PR #4 remains on its own branch for Rohit's review.
+* The SAST wrapper now enforces one scan-wide deadline, kills scanner descendants on interruption, writes fixed error categories without exception text, and preserves the first worker/reaper report with conditional writes. Only S3 conditional conflicts are retried, bounded to three identical payloads; storage failures remain visible to the reaper.
+* Added 14 worker lifecycle tests. Full checks: 193 Python tests, Ruff, Pyright, Markdown lint and Terraform formatting pass.
+* A temporary lifecycle-only image passed as UID 10001 with a read-only root, no network and only `/scratch` writable. It produced a processor-readable fixture envelope, preserved the first report and wrote a timeout envelope. The harness used fake storage and fixture scanner outputs.
+* No changes to core, contracts, services or infrastructure. No AWS deployment.
+
+**Still needed:** D12's course `sast/` source and output format are absent from this checkout and nearby course folders. Asked Allen for a local path or repository link. Real scanner/parser integration, pinned binaries/rules and the real-image acceptance run remain incomplete; B1 is unchecked. Lifecycle work is committed locally, not published as a completed scanner.
+
+**Next for Rohit:** review PR #4 and continue A2; no pipeline interface change is required by this foundation.
+**Next for Allen:** provide the course scanner location, then integrate its tool and parser on the B1 branch and run the real read-only image check.
+
 ### 2026-11-02, Allen (with Codex), open PR review and integration
 
 #### Done

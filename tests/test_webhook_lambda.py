@@ -164,6 +164,13 @@ def test_a_signed_but_malformed_payload_is_a_bad_request(webhook):
     assert webhook.handler(_request(b'{"action": "opened"}'), None)["statusCode"] == 400
 
 
+@pytest.mark.parametrize("login", [None, "", "   "])
+def test_a_pull_request_without_an_author_is_a_bad_request(webhook, login):
+    pr = {**PR, "pull_request": {**PR["pull_request"], "user": {"login": login}}}
+    assert webhook.handler(_request(json.dumps(pr).encode()), None)["statusCode"] == 400
+    assert _jobs(webhook) == []
+
+
 def test_an_alb_request_can_never_take_the_fetch_path(webhook):
     request = _request(b"{}", secret="wrong")
     request["fetch"] = {"job_id": "anything"}

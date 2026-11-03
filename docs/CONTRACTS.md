@@ -14,18 +14,22 @@ Launched by the dispatcher with ECS RunTask. One task per scan type per job.
 | `REPORT_KEY` | `reports/{job_id}/sast.raw.json` | `reports/{job_id}/pentest.raw.json` |
 | `SOURCE_KEY` | `uploads/{job_id}/source.zip` | not set |
 | `TARGET_URL` | not set | verified base URL |
+| `SCAN_TIMEOUT_SECONDS` | `600` | `1800` |
 
 Rules for every worker:
+
 * Runs as a non root user with a read only root filesystem. The only writable path is `/scratch` (create it in the Dockerfile owned by the image user).
 * Never executes or installs submitted code. Extract with `ush_core.safe_zip.safe_extract_or_clean`.
 * Always writes exactly one envelope to `REPORT_KEY`, with `error` set if anything failed. Writing the file is what triggers the processor.
 * Exits 0 after writing the envelope, even when the envelope carries an error.
+* Stops scanning before `SCAN_TIMEOUT_SECONDS` and writes an envelope with `error` set. The reaper stops a task that overruns it by 5 minutes and writes the error envelope itself (D16).
+* A report that arrives after its scan is `COMPLETED` or `FAILED` is ignored.
 * SAST has no internet at scan time (D4). Bake rules and binaries into the image.
 * Pentest calls `validate_target_url(TARGET_URL)` again before scanning.
 
 ## C2 SQS scan message
 
-Sent by the API (`services/api/app/store.py: enqueue`), read by the dispatcher.
+Sent by the API (`services/api/app/store.py: enqueue`) and the webhook Lambda, both built with `ush_core.jobs.scan_message`, read by the dispatcher.
 
 ```json
 {"job_id": "uuid", "scan_types": ["sast", "pentest"],
@@ -67,9 +71,9 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 | `source` | `github` or `dashboard` |
 | `requester`, `commit_sha`, `repo`, `pr_number` | audit trail and PR status target |
 | `status` | `AWAITING_UPLOAD`, `FETCHING_SOURCE`, `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
-| `scan_status` | map, per scan type: `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` |
+| `scan_status` | map, per scan type: `QUEUED`, `STARTING` (claimed by the dispatcher, task being started), `RUNNING`, `COMPLETED`, `FAILED` |
 | `results` | map, per scan type: `counts`, `gate_passed`, `blocking`, `sarif_key` |
-| `task_arns`, `errors` | maps per scan type |
+| `task_arns`, `started_at`, `errors` | maps per scan type; `started_at` is set when the dispatcher claims the scan |
 | `created_at`, `updated_at` | ISO 8601 UTC |
 
 **ush_findings** (key `project_branch` + `fingerprint`): current state per finding. Fields: `scan_type`, `status`, `severity`, `finding` (full Finding dict), `first_seen`, `last_seen`, `fixed_at`, `last_job_id`, and when suppressed `suppressed_reason`, `suppressed_by`, `suppressed_at`.
@@ -78,7 +82,7 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 
 ## C5 S3 layout (one private bucket, SSE, versioned)
 
-```
+```text
 uploads/{job_id}/source.zip           deleted after 7 days
 reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
 reports/{job_id}/{type}.sarif.json    written by the processor
@@ -86,17 +90,17 @@ reports/{job_id}/{type}.sarif.json    written by the processor
 
 ## C6 REST API for the dashboard
 
-All `/api` routes need header `X-API-Key` when the API key parameter is set.
+All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If the API has no key configured (no `API_KEY_PARAM`, and no `API_KEY` for a local run), every `/api` route returns 503. `/health` and `/webhooks/github` do not use the key.
 
 | Method and path | Purpose |
 |---|---|
 | `GET /health` | ALB health check |
-| `POST /api/scans` | body `project, branch, scan_types, target_id?, requester`. Returns `job_id` and, for SAST, a presigned POST (`upload.url`, `upload.fields`) valid 15 min |
+| `POST /api/scans` | body `project, branch, scan_types, target_id?, requester` (`requester` must not be blank; 422 otherwise). Returns `job_id` and, for SAST, a presigned POST (`upload.url`, `upload.fields`) valid 15 min |
 | `POST /api/scans/{id}/start` | after the browser upload; validates the zip and queues the job |
 | `GET /api/scans/{id}` | job item plus `report_links` (expire in 15 min) |
 | `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
 | `GET /api/findings?project=&branch=&status=` | findings for a branch |
-| `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` |
+| `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` (`requester` must not be blank; 422 otherwise) |
 | `POST /api/targets` | body `base_url, owner`. Returns `target_id`, `token` and where to serve it |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
-| `POST /webhooks/github` | GitHub only, HMAC signed |
+| `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

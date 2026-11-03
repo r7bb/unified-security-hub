@@ -126,8 +126,8 @@ you read this section before changing either side.
 - Sign-in is `DASHBOARD_PASSWORD` and an httpOnly cookie signed with
   `SESSION_SECRET`. Both values are SSM parameters written by
   `scripts/create_secrets.sh`.
-- The ALB sends `/api/*`, `/webhooks/*`, and `/health` to the API on port 8000.
-  Everything else, including `/`, `/login`, `/bff`, and `/healthz`, goes to the
+- The ALB sends `/api/*` and `/health` to the API on port 8000, and
+  `/webhooks/*` to the webhook Lambda (`services/webhook/`, D18). Everything else, including `/`, `/login`, `/bff`, and `/healthz`, goes to the
   console on port 3000. A new FastAPI route keeps the `/api` prefix. A new
   Next route stays off that prefix.
 - DynamoDB remains the database. `services/api/app/store.py` remains the only
@@ -160,8 +160,10 @@ End:
 - Commit titles start with the task id: `B1: run semgrep in the sast worker`.
   Pull request titles use the same form.
 - Use one open pull request per task. Put review fixes on that branch.
-- Run the checks in `.github/workflows/ci.yml` before pushing: `ruff check core
-  services workers tests` and `python -m pytest -q`. For Terraform changes, also
+- Run the checks in `.github/workflows/ci.yml` before pushing: `make check` runs
+  `python -m pytest -q`, `ruff check core services workers tests scripts`,
+  `terraform fmt -check`, Pyright and markdownlint. Keep all of them at zero
+  warnings. For Terraform changes, also
   run `./scripts/build_lambdas.sh`, `terraform -chdir=infra/terraform fmt -check`,
   `terraform -chdir=infra/terraform init -backend=false`, and
   `terraform -chdir=infra/terraform validate`. For `dashboard/` changes, run

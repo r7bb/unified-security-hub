@@ -16,6 +16,7 @@ resource "aws_lambda_function" "dispatcher" {
   role             = local.lab_role_arn
   runtime          = "python3.12"
   handler          = "handler.handler"
+  depends_on       = [aws_cloudwatch_log_group.lambda] # monitoring.tf
   filename         = data.archive_file.dispatcher.output_path
   source_code_hash = data.archive_file.dispatcher.output_base64sha256
   timeout          = 60
@@ -23,16 +24,19 @@ resource "aws_lambda_function" "dispatcher" {
 
   environment {
     variables = {
-      CLUSTER              = aws_ecs_cluster.scans.name
-      QUEUE_URL            = aws_sqs_queue.scans.url
-      JOBS_TABLE           = aws_dynamodb_table.jobs.name
-      BUCKET               = aws_s3_bucket.artifacts.bucket
-      SUBNETS              = join(",", local.subnets)
-      MAX_CONCURRENT_SCANS = tostring(var.max_concurrent_scans)
-      SAST_TASK_DEF        = aws_ecs_task_definition.worker["sast"].arn
-      PENTEST_TASK_DEF     = aws_ecs_task_definition.worker["pentest"].arn
-      SAST_SG              = aws_security_group.sast.id
-      PENTEST_SG           = aws_security_group.pentest.id
+      CLUSTER                 = aws_ecs_cluster.scans.name
+      QUEUE_URL               = aws_sqs_queue.scans.url
+      JOBS_TABLE              = aws_dynamodb_table.jobs.name
+      BUCKET                  = aws_s3_bucket.artifacts.bucket
+      SUBNETS                 = join(",", local.worker_subnets)
+      ASSIGN_PUBLIC_IP        = var.enable_private_workers ? "DISABLED" : "ENABLED"
+      MAX_CONCURRENT_SCANS    = tostring(var.max_concurrent_scans)
+      SAST_TASK_DEF           = aws_ecs_task_definition.worker["sast"].arn
+      PENTEST_TASK_DEF        = aws_ecs_task_definition.worker["pentest"].arn
+      SAST_SG                 = aws_security_group.sast.id
+      PENTEST_SG              = aws_security_group.pentest.id
+      SAST_TIMEOUT_SECONDS    = tostring(var.scan_timeout_seconds["sast"])
+      PENTEST_TIMEOUT_SECONDS = tostring(var.scan_timeout_seconds["pentest"])
     }
   }
 }
@@ -52,6 +56,7 @@ resource "aws_lambda_function" "processor" {
   role             = local.lab_role_arn
   runtime          = "python3.12"
   handler          = "handler.handler"
+  depends_on       = [aws_cloudwatch_log_group.lambda] # monitoring.tf
   filename         = data.archive_file.processor.output_path
   source_code_hash = data.archive_file.processor.output_base64sha256
   timeout          = 120

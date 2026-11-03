@@ -3,13 +3,17 @@
 import json
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
+
+from ush_core.jobs import new_job_item, scan_message
 
 from .config import settings
 
-_ddb = boto3.resource("dynamodb", region_name=settings.region)
+_ddb: Any = boto3.resource("dynamodb", region_name=settings.region)  # boto3 ships no types
 _s3 = boto3.client("s3", region_name=settings.region)
 _sqs = boto3.client("sqs", region_name=settings.region)
 
@@ -24,18 +28,8 @@ def now() -> str:
 
 def new_job(*, project: str, branch: str, scan_types: list[str], requester: str, source: str,
             status: str, **extra) -> dict:
-    job_id = str(uuid.uuid4())
-    item = {
-        "job_id": job_id, "project": project, "branch": branch,
-        "project_branch": f"{project}#{branch}", "scan_types": scan_types,
-        "requester": requester, "source": source, "status": status,
-        "scan_status": {t: "QUEUED" for t in scan_types},
-        "task_arns": {}, "results": {}, "errors": {},
-        "created_at": now(), "updated_at": now(),
-        **{k: v for k, v in extra.items() if v is not None},
-    }
-    if "sast" in scan_types:
-        item["source_key"] = f"uploads/{job_id}/source.zip"
+    item = new_job_item(job_id=str(uuid.uuid4()), project=project, branch=branch, scan_types=scan_types,
+                        requester=requester, source=source, status=status, created_at=now(), **extra)
     jobs.put_item(Item=item)
     return item
 
@@ -58,12 +52,7 @@ def set_job_status(job_id: str, status: str) -> None:
 
 
 def enqueue(job: dict) -> None:
-    msg = {"job_id": job["job_id"], "scan_types": job["scan_types"]}
-    if "sast" in job["scan_types"]:
-        msg["source_key"] = job["source_key"]
-    if "pentest" in job["scan_types"]:
-        msg["target_url"] = job["target_url"]
-    _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(msg))
+    _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
     set_job_status(job["job_id"], "QUEUED")
 
 
@@ -109,14 +98,23 @@ def list_findings(project: str, branch: str, status: str | None = None) -> list[
     return [i for i in items if status is None or i.get("status") == status]
 
 
+class FindingNotFound(Exception):
+    """No finding with this fingerprint on the project and branch."""
+
+
 def suppress_finding(project: str, branch: str, fp: str, reason: str, requester: str) -> None:
-    findings.update_item(
-        Key={"project_branch": f"{project}#{branch}", "fingerprint": fp},
-        UpdateExpression="SET #s = :s, suppressed_reason = :r, suppressed_by = :b, suppressed_at = :t",
-        ConditionExpression="attribute_exists(fingerprint)",
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues={":s": "SUPPRESSED", ":r": reason, ":b": requester, ":t": now()},
-    )
+    try:
+        findings.update_item(
+            Key={"project_branch": f"{project}#{branch}", "fingerprint": fp},
+            UpdateExpression="SET #s = :s, suppressed_reason = :r, suppressed_by = :b, suppressed_at = :t",
+            ConditionExpression="attribute_exists(fingerprint)",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":s": "SUPPRESSED", ":r": reason, ":b": requester, ":t": now()},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise FindingNotFound(fp) from exc
+        raise
 
 
 def put_target(item: dict) -> None:

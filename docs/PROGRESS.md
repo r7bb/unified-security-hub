@@ -45,7 +45,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 **Allen:**
 
 1. **Next:** review D15 to D21 and ARCHITECTURE.md (S5) and say what you would change.
-2. **B1:** the course `sast/` scanner, honouring `SCAN_TIMEOUT_SECONDS` and writing reports with `IfNoneMatch="*"` (C1).
+2. **B1:** local acceptance passed with pinned Semgrep/Gitleaks and offline rules (D12, D22); review and merge the B1 PR. Image push and the live pipeline remain B3 after A2.
 3. Console: finish PR #4 (hardening), show `STARTING` like `QUEUED`, and add polling from D20 (B4).
 4. **B2:** Juice Shop in `private_subnet_ids` on port 3000, ZAP without update checks; settle D13 with Rohit.
 
@@ -70,7 +70,7 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Track B, Allen
 
-* [ ] **B1 SAST worker.** Use the course provided `sast/` scanner (see D12; Semgrep and Gitleaks are placeholders). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
+* [x] **B1 SAST worker.** Build the SAST worker using Semgrep and Gitleaks (D12 corrected by Allen; D22). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
@@ -86,6 +86,52 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-02, Rohit (with Claude), review of PR #23 (B1)
+
+#### Done
+
+* Reviewed B1 and verified it: 209 tests, and all five real image tests pass on arm64 with the actual scanners.
+* Fixed a fingerprint collapse. Semgrep OSS reports every snippet as `requires login`, so every SAST fingerprint was rule plus file only (before this PR too): two different findings of one rule in one file merged into one, and a new injection beside a suppressed one would pass the PR gate. The worker now sends a SHA 256 digest of the whitespace normalized flagged lines as the snippet (no source text leaves the worker), which restores D9. New unit tests and a real image test prove distinct fingerprints and stable ones when code moves.
+* Also: the worker logs the exception class (never its text) when a scan fails; a test forbids `$` metavariables in rule messages; a unit test pins the security relevant scanner flags, since CI does not run the image tests; C1 says the worker exits 1 only when it cannot write its report.
+
+**Not yet verified:** on AWS (B3 needs A2).
+
+**Handoff for Allen** (follow ups, not blockers):
+
+* Gitleaks `dir` mode skips `.git/`: a token in an uploaded `.git/config` is not reported (checked with the image).
+* D12 now says the team builds the scanners; please point to where the course confirmed that, since the original text cited the brief.
+* Pin Semgrep's transitive dependencies with hashes (`--require-hashes`), consider a CI job that builds the image and runs `tests/test_sast_image.py`, and consider Semgrep `--max-memory` against the 1 GB task.
+
+### 2026-11-02, Allen (with Codex), B1 real offline scanner
+
+#### Done
+
+* Allen clarified that the team must build the scanners; no course code will arrive. Corrected D12, active onboarding/task instructions, and added D22 for the implementation choices.
+* Built the real SAST image: digest-pinned Python 3.12, Semgrep 1.183.0, checksum-verified Gitleaks 8.30.1 and nine project-owned offline rules. Reused existing core parsers; no new tool names or Python dependencies in core/Lambdas.
+* Disabled uploaded scanner-policy overrides and inline suppression controls. The exact-fingerprint ignore regression exposed Gitleaks' implicit source-root ignore loading; the wrapper neutralizes it while still scanning its contents and preserving original finding paths. Reports validate finding locations and omit source snippets, metavariables, matches and secret values before upload. Tool failures/incomplete reports fail closed.
+* B1 acceptance passed with actual scanners on amd64 and arm64: UID 10001, read-only root, no network, only `/scratch` writable; valid envelopes parse through core. Checks cover all nine seeded code findings, safe code, forged ignore/config files, synthetic-secret redaction, stable rescan fingerprints and hostile archives. Source is analyzed without execution. B1 ticked for this local acceptance; B3/AWS checks remain open.
+* Added report and installer-checksum regressions alongside lifecycle tests, including a deadline exception that cannot be misclassified as retryable storage I/O. Full verification: 209 Python tests pass; five opt-in image tests pass on both architectures; Ruff, Pyright, Markdown lint and Terraform formatting pass. CONTRACTS C1/C3 now state the existing conditional-write rule and filtered SAST output; producers, existing consumers and tests were verified together.
+
+**Not yet verified:** ECR push and real ECS/S3/processor integration (B3, after A2). No AWS resources were deployed.
+
+**Next for Rohit:** review this B1 PR, including shared contracts (PR #22 also edits CONTRACTS); ensure `scripts/push_images.sh` builds `linux/amd64` on ARM laptops before B3, since current Fargate defaults to x86_64. Keep A2 first; no Terraform change was made here.
+**Next for Allen:** address B1 review, then B2 with the same worker lifecycle protections and the D13 target allowlist agreement. PR #4 remains independently ready for Rohit's review.
+
+### 2026-11-02, Allen (with Codex), B1 lifecycle foundation
+
+#### Done
+
+* Started B1 independently from current main on `allen/b1-sast-worker`; PR #4 remains on its own branch for Rohit's review.
+* The SAST wrapper now enforces one scan-wide deadline, kills scanner descendants on interruption, writes fixed error categories without exception text, and preserves the first worker/reaper report with conditional writes. Only S3 conditional conflicts are retried, bounded to three identical payloads; storage failures remain visible to the reaper.
+* Added 14 worker lifecycle tests. Full checks: 193 Python tests, Ruff, Pyright, Markdown lint and Terraform formatting pass.
+* A temporary lifecycle-only image passed as UID 10001 with a read-only root, no network and only `/scratch` writable. It produced a processor-readable fixture envelope, preserved the first report and wrote a timeout envelope. The harness used fake storage and fixture scanner outputs.
+* No changes to core, contracts, services or infrastructure. No AWS deployment.
+
+**Still needed:** D12's course `sast/` source and output format are absent from this checkout and nearby course folders. Asked Allen for a local path or repository link. Real scanner/parser integration, pinned binaries/rules and the real-image acceptance run remain incomplete; B1 is unchecked. Lifecycle work is committed locally, not published as a completed scanner.
+
+**Next for Rohit:** review PR #4 and continue A2; no pipeline interface change is required by this foundation.
+**Next for Allen:** provide the course scanner location, then integrate its tool and parser on the B1 branch and run the real read-only image check.
 
 ### 2026-11-02, Allen (with Codex), open PR review and integration
 

@@ -66,6 +66,46 @@ allows our artifacts bucket and ECR's layer bucket.
 A private pentest still needs D13 settled: `validate_target_url` blocks private
 addresses, so it has no valid target until the VPC allowlist lands with tests.
 
+## Load test (A8)
+
+With the API live (`enable_api = true`) and the fake or real SAST image
+pushed:
+
+```bash
+make load URL=$(terraform -chdir=infra/terraform output -raw dashboard_url)
+```
+
+It submits 20 scans at once through the dashboard's API flow (create, upload,
+start), then polls each until it ends. It passes when the p95 latency of the
+burst (create and start calls) is 300 ms or less, no call errors, no job is
+still unfinished after 15 minutes, and at least 95 percent complete. Poll
+latency is printed but does not decide the result.
+The jobs land in a `load/...` project. The key comes from `USH_API_KEY` or SSM.
+
+## Fake worker end to end (A4) and reaper checks (A7)
+
+```bash
+scripts/push_images.sh fake        # the fake worker becomes ush/sast:latest
+```
+
+Then start a SAST scan (dashboard, or the API with curl) and watch it with
+`scripts/trace_job.sh <job id>`: it should go `QUEUED`, `RUNNING`, `COMPLETED`
+within a minute of submitting (A4). For A7, push `FAKE_MODE=crash` and then
+`FAKE_MODE=hang` builds and confirm each scan ends `FAILED` with an alert email;
+for the image that cannot be pulled, set `image_tag` to a tag that does not
+exist and apply. Finish with `scripts/push_images.sh sast` to put the real
+scanner back.
+
+## Smoke test the processor (A3)
+
+After `make apply`, `make smoke` creates two jobs on a fresh `smoke/...`
+project, uploads the Semgrep sample as each job's report, and waits for the
+processor. It passes when both jobs end `COMPLETED` with findings rows and a
+SARIF file, and the second run reports zero NEW findings. The first run finds
+a new high severity issue, so expect one alert email per run. The `smoke/...`
+jobs, findings, reports and SARIF files stay behind so you can look at them;
+they show up in job listings with requester `smoke`.
+
 ## Tracing a scan
 
 Every alarm emails the SNS topic (set `alert_email`): the dead letter queue,

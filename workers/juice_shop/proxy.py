@@ -1,7 +1,7 @@
-"""Owned Juice Shop facade: public verification proof and a fixed loopback backend, never an open proxy.
+"""Owned Juice Shop facade: public verification proof and a fixed backend, never an open proxy.
 
-Runs beside Juice Shop in the same network namespace (ECS task or Compose service mode).
-The practice app listens on 3001; scanners reach only this facade on port 3000.
+Serves the ownership proof on port 3000 and forwards everything else to Juice Shop at JUICE_SHOP_BACKEND: the same
+network namespace locally (127.0.0.1:3001), its own task on ECS (juice-shop.ush.internal:3001, D23).
 """
 
 import http.client
@@ -19,7 +19,7 @@ BACKEND = re.compile(r"^(?P<host>[A-Za-z0-9.-]+):(?P<port>[0-9]{1,5})$")
 def backend_address(env: Mapping[str, str]) -> tuple[str, int]:
     """Where Juice Shop listens. The same task by default; its own task on ECS (D23), e.g. juice-shop.ush.internal."""
     value = env.get("JUICE_SHOP_BACKEND", "127.0.0.1:3001")
-    match = BACKEND.match(value)
+    match = BACKEND.fullmatch(value)
     if not match or not 0 < int(match["port"]) < 65536:
         raise ValueError("JUICE_SHOP_BACKEND must be host:port")
     return match["host"], int(match["port"])

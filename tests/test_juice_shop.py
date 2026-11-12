@@ -149,7 +149,8 @@ def test_the_backend_address_is_configurable(proxy, env, expected):
 
 
 @pytest.mark.parametrize("value", ["juice-shop", "juice-shop:0", "juice-shop:70000", "http://juice-shop:3001",
-                                   "juice shop:3001", ":3001", "juice-shop:3001/path"])
+                                   "juice shop:3001", ":3001", "juice-shop:3001/path",
+                                   "juice-shop:3001\n"])
 def test_a_malformed_backend_address_stops_the_facade(proxy, value):
     with pytest.raises(ValueError):
         proxy.backend_address({"JUICE_SHOP_BACKEND": value})

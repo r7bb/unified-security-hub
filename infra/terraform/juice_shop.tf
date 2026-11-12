@@ -130,6 +130,7 @@ resource "aws_ecs_task_definition" "juice_shop" {
     name             = "juice-shop"
     image            = "${aws_ecr_repository.repo["juice"].repository_url}:${var.image_tag}"
     essential        = true
+    user             = "65532" # the image's non root user, stated so the task cannot drift to root
     portMappings     = [{ containerPort = 3001 }]
     logConfiguration = local.target_logs["juice"]
   }])
@@ -173,6 +174,7 @@ resource "aws_ecs_service" "juice_shop" {
     security_groups  = [aws_security_group.juice_shop[0].id]
     assign_public_ip = false
   }
+  depends_on = [aws_vpc_endpoint.interface, aws_vpc_endpoint.s3] # image pulls and logs need them
   service_registries {
     registry_arn = aws_service_discovery_service.juice_shop[0].arn
   }
@@ -190,4 +192,5 @@ resource "aws_ecs_service" "juice_proof" {
     security_groups  = [aws_security_group.juice_proof[0].id]
     assign_public_ip = false
   }
+  depends_on = [aws_vpc_endpoint.interface, aws_vpc_endpoint.s3]
 }

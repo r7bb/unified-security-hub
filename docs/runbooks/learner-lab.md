@@ -110,7 +110,10 @@ endpoints: Juice Shop with no task role, and the verification facade, which
 finds it at `juice-shop.ush.internal`. Register the facade task's private IP
 (`http://<ip>:3000`) through `/api/targets`, write the returned token to
 `targets/juice-shop-verification.txt` in the artifacts bucket, then verify the
-target. If Learner Lab refuses the Cloud Map namespace, the facade cannot find
+target. Push the images right after the apply that creates their ECR repos;
+the tasks retry until the images exist. Juice Shop has no TCP path out of the
+VPC, but DNS lookups through the VPC resolver still work. If Learner Lab
+refuses the Cloud Map namespace, the facade cannot find
 Juice Shop; say so in the log and we will fall back to a fixed address.
 
 ## Smoke test the processor (A3)

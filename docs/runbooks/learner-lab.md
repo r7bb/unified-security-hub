@@ -60,6 +60,10 @@ on for the session that needs it and `make destroy` afterwards. The S3 gateway
 endpoint is free and always present. If Learner Lab refuses to create an
 interface endpoint, set the flag back to false; everything else still works.
 
+The first scan after the endpoints come up pulls its image slowly (111 s on
+November 11, against 14 s for the next one). Run one warm-up scan before a
+demo.
+
 To check it: in the VPC console the `ush_private` route table has no
 `0.0.0.0/0` route, and a SAST scan with the flag on still completes (its image
 pull, logs and report all go through the endpoints). The S3 endpoint only

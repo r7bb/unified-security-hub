@@ -14,10 +14,10 @@ check: test lint ## everything CI runs except the dashboard build: tests, ruff, 
 build:           ## package Lambdas into build/
 	./scripts/build_lambdas.sh
 
-state:           ## once per AWS account: create the Terraform state bucket (D19)
+state:           ## create the state and artifacts buckets if missing (D19, D24); safe to rerun
 	./scripts/bootstrap_state.sh
 
-init:            ## point Terraform at this account's state bucket
+init: state      ## point Terraform at this account's state bucket
 	terraform -chdir=infra/terraform init -upgrade -input=false \
 	  -backend-config="bucket=ush-tfstate-$$(aws sts get-caller-identity --query Account --output text)"
 
@@ -27,8 +27,9 @@ plan: build init
 apply: build init
 	terraform -chdir=infra/terraform apply
 
-destroy: init    ## run at the end of every Learner Lab session; the state bucket stays
+destroy: init    ## run at the end of every Learner Lab session; both buckets stay, with their settings
 	terraform -chdir=infra/terraform destroy
+	./scripts/bootstrap_state.sh
 
 images:
 	./scripts/push_images.sh

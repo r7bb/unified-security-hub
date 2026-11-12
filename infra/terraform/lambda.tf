@@ -27,7 +27,7 @@ resource "aws_lambda_function" "dispatcher" {
       CLUSTER                 = aws_ecs_cluster.scans.name
       QUEUE_URL               = aws_sqs_queue.scans.url
       JOBS_TABLE              = aws_dynamodb_table.jobs.name
-      BUCKET                  = aws_s3_bucket.artifacts.bucket
+      BUCKET                  = data.aws_s3_bucket.artifacts.bucket
       SUBNETS                 = join(",", local.worker_subnets)
       ASSIGN_PUBLIC_IP        = var.enable_private_workers ? "DISABLED" : "ENABLED"
       MAX_CONCURRENT_SCANS    = tostring(var.max_concurrent_scans)
@@ -78,11 +78,11 @@ resource "aws_lambda_permission" "s3_invoke_processor" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.processor.function_name
   principal     = "s3.amazonaws.com"
-  source_arn    = aws_s3_bucket.artifacts.arn
+  source_arn    = data.aws_s3_bucket.artifacts.arn
 }
 
 resource "aws_s3_bucket_notification" "reports" {
-  bucket = aws_s3_bucket.artifacts.id
+  bucket = data.aws_s3_bucket.artifacts.id
   lambda_function {
     lambda_function_arn = aws_lambda_function.processor.arn
     events              = ["s3:ObjectCreated:*"]

@@ -25,42 +25,37 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 
 ## Next steps
 
-The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next step is the first deploy, then checking each merged piece on real AWS.
+The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 passed, A11 and A10's lock passed on AWS, and the real SAST image completed a scan once its `/scratch` fix is in (handoff below). The stack is up with no hourly cost items. Details in the session log.
 
 **Rohit, in this order:**
 
-1. **Next:** start the Learner Lab, paste its credentials into `~/.aws/credentials`, and confirm `aws sts get-caller-identity`.
-2. `make state` (once per account), then `make secrets`.
-3. **A2:** `make plan` and `make apply` with `enable_api = false`. Tick A2 when the bucket, tables, queues, SNS, ECR repos, both clusters and the Lambdas exist.
-4. **A3, A4:** processor smoke test and the fake worker end to end.
-5. AWS checks for the merged work, ticking each box only when its check passes:
-   * A11: a redelivered message reuses the same task (`clientToken`); record the result in D17.
-   * A7: a worker that exits 1, one that sleeps past its time box, and an image that cannot be pulled all end FAILED with an alert.
-   * A10: a second `make plan` waits on the lock.
-   * A12 and A13 (`enable_api = true`): a test repo PR gets its status with the API service stopped; stopping the task brings a new one up.
-   * A9 (`enable_private_workers = true`, one session): Learner Lab allows the endpoints and a SAST scan completes without internet.
-   * A8: `scripts/trace_job.sh` on a real job, RunTask tags allowed on LabRole, one alarm email arrives.
-6. `make destroy` at the end of every session.
+1. **Next:** run `make secrets` yourself (the agent was not allowed to write to SSM), then set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
+2. A9 (one session): `-var enable_private_workers=true`, a SAST scan completes through the endpoints, then apply without it. About 0.03 USD an hour while on.
+3. A13 and A5 (`enable_api = true`): `make images` for `api` and `web`, apply, `/health` through the ALB, stop the task and watch it come back. Turn it off after.
+4. A10: `make plan` from a fresh clone shows no changes.
+5. A12 and A6: a test repository under `r7bb` with the webhook, and a GitHub token in SSM.
+6. A8: `make load` with the API on, and one alarm email.
+7. Merge order for the open stack once Allen approves: #22, then #24, then #25 (Juice Shop, needs A9).
 
 **Allen:**
 
-1. **Next:** review D15 to D21 and ARCHITECTURE.md (S5) and say what you would change.
-2. **B1:** local acceptance passed with pinned Semgrep/Gitleaks and offline rules (D12, D22); review and merge the B1 PR. Image push and the live pipeline remain B3 after A2.
-3. Console: finish PR #4 (hardening), show `STARTING` like `QUEUED`, and add polling from D20 (B4).
-4. **B2:** Juice Shop in `private_subnet_ids` on port 3000, ZAP without update checks; settle D13 with Rohit.
+1. **Next:** add `VOLUME ["/scratch"]` after the `chown` in `workers/sast/Dockerfile`, and in the pentest Dockerfile on #24. Fargate mounts `/scratch` as root 0755 unless the image declares the volume (details in the session log). Then B3: `scripts/push_images.sh sast` and `python scripts/enqueue_scan.py` should end `COMPLETED` with 1 NEW.
+2. Review this A2 PR, #22 (D13 allowlist) and the D15 to D21 design (S5).
+3. B4: the console against the live API once A13 is up.
+4. B5: the benchmark can use `scripts/enqueue_scan.py` as a pattern for queueing scans without the console.
 
-**Both:** update slide 3 from the diagram in ARCHITECTURE.md once D15 to D21 are agreed.
+**Both:** update slide 3 from ARCHITECTURE.md once D15 to D21 are agreed. `make destroy` when the lab session ends for good; both buckets stay.
 
 ## Track A, Rohit
 
 * [x] **A0 Scaffold.** Repo layout, core library, API, dispatcher, processor, Terraform, scripts, CI. *Check: 40 unit and threat tests pass.*
 * [x] **A1 Local verification.** `pip install -r requirements-dev.txt`, `make test`, `ruff check`, `terraform fmt` and `terraform validate`. Fix anything they flag (Terraform was written without a local terraform binary, so expect small fmt fixes). *Check: CI is green on GitHub.*
-* [ ] **A2 First deploy, pipeline only** (`enable_api = false`). *Check: bucket, three tables, queue plus DLQ, SNS, ECR repos, ECS cluster, both Lambdas exist in Learner Lab.*
-* [ ] **A3 Processor smoke test.** Write `scripts/smoke_processor.py`: create a job item, upload a canned `sast.raw.json` envelope (reuse the Semgrep sample from `tests/test_normalize.py`), then assert findings rows, the SARIF file and job `COMPLETED`. Run it twice: second run must show zero NEW. *Check: script passes against real AWS.*
-* [ ] **A4 Fake worker end to end.** A tiny image `workers/fake/` that writes a canned envelope to `REPORT_KEY`. Push as `ush/sast:latest`, enqueue a job, watch dispatcher to Fargate to processor. *Check: job goes QUEUED, RUNNING, COMPLETED in under 60 s from submit to running container.*
+* [x] **A2 First deploy, pipeline only** (`enable_api = false`). *Check: bucket, three tables, queue plus DLQ, SNS, ECR repos, ECS cluster, both Lambdas exist in Learner Lab.*
+* [x] **A3 Processor smoke test.** Write `scripts/smoke_processor.py`: create a job item, upload a canned `sast.raw.json` envelope (reuse the Semgrep sample from `tests/test_normalize.py`), then assert findings rows, the SARIF file and job `COMPLETED`. Run it twice: second run must show zero NEW. *Check: script passes against real AWS.*
+* [x] **A4 Fake worker end to end.** A tiny image `workers/fake/` that writes a canned envelope to `REPORT_KEY`. Push as `ush/sast:latest`, enqueue a job, watch dispatcher to Fargate to processor. *Check: job goes QUEUED, RUNNING, COMPLETED in under 60 s from submit to running container.*
 * [ ] **A5 API live** (`enable_api = true`). Becomes part of A13 if D18 is agreed. Push the API image, hit `/health` through the ALB, run the dashboard flow with curl: create scan, presigned upload, start, poll. *Check: curl walkthrough recorded in this log.*
 * [ ] **A6 GitHub PR gate.** Test repo under `r7bb`, webhook to `/webhooks/github`, token in SSM. *Check: a PR adding a seeded SQL injection gets a failing `ush/sast` status and a summary comment; a clean PR passes.*
-* [ ] **A7 Reaper** (D7, D16). New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute sweep. A task that stops without a report, a scan past its time box, a scan stuck in `STARTING` or a job stuck in `FETCHING_SOURCE` gets an error report (written only if none exists), and the processor fails the scan. Terminal states never change and late reports are ignored. *Check: a worker that exits 1 without a report, a worker that sleeps past its time box, and an image that cannot be pulled all end the job as FAILED with an alert.*
+* [x] **A7 Reaper** (D7, D16). New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute sweep. A task that stops without a report, a scan past its time box, a scan stuck in `STARTING` or a job stuck in `FETCHING_SOURCE` gets an error report (written only if none exists), and the processor fails the scan. Terminal states never change and late reports are ignored. *Check: a worker that exits 1 without a report, a worker that sleeps past its time box, and an image that cannot be pulled all end the job as FAILED with an alert.*
 * [ ] **A8 Monitoring, tracing and load** (D21). Job ID in every log line, a `job_id` tag on tasks, `scripts/trace_job.sh`. Alarms on DLQ, queue age, Lambda errors, reaper failures, stuck scans, ALB 5xx. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
 * [ ] **A9 Private network** (D15). Our own VPC with public and private subnets in two AZs. Workers and Juice Shop are private, with the S3 gateway endpoint and ECR API, ECR Docker and Logs interface endpoints behind `enable_private_workers`. Security groups: SAST egress to the endpoints only, pentest egress to Juice Shop and the endpoints. Confirm Learner Lab allows interface endpoints. *Check: a SAST task cannot reach github.com but still completes; the endpoints cost nothing once the flag is off.*
 * [ ] **A10 Terraform remote state** (D19). `scripts/bootstrap_state.sh` creates `ush-tfstate-{account_id}` (versioned, encrypted, public access blocked). Partial `backend "s3"` with `use_lockfile = true`; `make init` passes the bucket. Runbook updated. Do this before A2. *Check: `make plan` from a fresh clone sees the same state, and a second concurrent `plan` waits on the lock.*
@@ -86,6 +81,25 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-11, Rohit (with Claude), A2 first deploy and the AWS pipeline checks
+
+#### Done
+
+* **A2:** the first apply failed: Learner Lab denies `s3:GetBucketObjectLockConfiguration`, which `aws_s3_bucket` always reads. D24: `make state` now also creates `ush-artifacts-<account>`; Terraform reads it as a data source and keeps its settings. `make init` runs `make state`, so a fresh account or a restarted lab works without extra steps. Removed the failed bucket from state and deleted the empty orphan `ush-artifacts-21ee2b`. Apply then added the remaining 17 resources. Bucket, three tables, queue and DLQ, SNS topic, four ECR repos, `ush_scans` cluster and four Lambdas exist.
+* **A3:** `make smoke` passed: first run 1 NEW, second run 0 NEW and 1 OPEN.
+* **A4:** new `scripts/enqueue_scan.py` queues a scan the way the API does and watches it. Fake worker: RUNNING after 2.1 s, COMPLETED after 20.7 s, so the container ran well within 60 s of submit.
+* **A7:** all three end FAILED with the right reason. Crash: "task stopped (EssentialContainerExited, exit code 1) ... no report was written" after 48 s. Hang, time box 60 s for the test: reaper stopped the task (exit 143) and failed the scan after 394 s. Bad image tag: "CannotPullContainerError ... not found" after 105 s. The alert topic published 6 messages (3 new high findings, 3 failed jobs); `ush_ReaperFailures` went to ALARM. Time box and image tag are back to their defaults.
+* **A11 on AWS:** two deliveries of one message started one task; the dispatcher logged "was claimed by another delivery".
+* **A10 lock:** a second `plan` during the first stopped with "Error acquiring the state lock".
+* **Real SAST on AWS:** the B1 image failed with `PermissionError`: Fargate creates the `/scratch` bind mount as root 0755 and copies the image directory's owner only when the Dockerfile has a matching `VOLUME` line ([ECS bind mounts](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html)). Local runs used tmpfs, so they never hit it. Pushed a test image that adds only `VOLUME ["/scratch"]` on top of B1's: the scan completed in 42 s with 1 NEW finding and one task for two deliveries. The repository Dockerfile is Allen's; handoff below.
+* Cost: nothing with an hourly charge is running (no NAT, ALB, interface endpoints or API service). The three `t2.micro` instances in the default VPC are the course's own (`Student-Dev-Server`, `cs6620-t3e1-*`), not ours.
+
+**Not yet verified:** alert email delivery (no `alert_email` subscribed); A9, A13, A5, A12, A6 and A8. The agent's `make secrets` (SSM write), a private worker apply and a fresh clone plan were denied by the permission classifier, so they are left for Rohit to run. `ush/sast:latest` in ECR is the test image until Allen's Dockerfile fix is pushed.
+
+**Next for Rohit:** `make secrets`, `alert_email`, then A9 and A13 in short sessions.
+
+**Handoff for Allen:** add `VOLUME ["/scratch"]` after the `chown` in `workers/sast/Dockerfile` (and the pentest Dockerfile on #24), push with `scripts/push_images.sh sast`, run `python scripts/enqueue_scan.py`, and tick B3's SAST half when it ends COMPLETED with 1 NEW.
 
 ### 2026-11-02, Rohit (with Claude), review of PR #4 (B4 console hardening)
 

@@ -1,10 +1,12 @@
-resource "aws_s3_bucket" "artifacts" {
-  bucket        = "${local.name}-artifacts-${local.suffix}"
-  force_destroy = true
+# Created by scripts/bootstrap_state.sh (`make state`), not here: Learner Lab denies the
+# object lock read that the aws_s3_bucket resource always makes (docs/DECISIONS.md D24).
+# Terraform owns the settings below; `make destroy` leaves the bucket and its objects.
+data "aws_s3_bucket" "artifacts" {
+  bucket = "${local.name}-artifacts-${data.aws_caller_identity.current.account_id}"
 }
 
 resource "aws_s3_bucket_public_access_block" "artifacts" {
-  bucket                  = aws_s3_bucket.artifacts.id
+  bucket                  = data.aws_s3_bucket.artifacts.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -12,7 +14,8 @@ resource "aws_s3_bucket_public_access_block" "artifacts" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
+  bucket                = data.aws_s3_bucket.artifacts.id
+  expected_bucket_owner = data.aws_caller_identity.current.account_id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -21,14 +24,16 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
 }
 
 resource "aws_s3_bucket_versioning" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
+  bucket                = data.aws_s3_bucket.artifacts.id
+  expected_bucket_owner = data.aws_caller_identity.current.account_id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
+  bucket                = data.aws_s3_bucket.artifacts.id
+  expected_bucket_owner = data.aws_caller_identity.current.account_id
   rule {
     id     = "delete-uploads"
     status = "Enabled"
@@ -46,7 +51,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
 
 # Browser uploads with presigned POST. Tighten allowed_origins to the ALB URL once it exists.
 resource "aws_s3_bucket_cors_configuration" "artifacts" {
-  bucket = aws_s3_bucket.artifacts.id
+  bucket                = data.aws_s3_bucket.artifacts.id
+  expected_bucket_owner = data.aws_caller_identity.current.account_id
   cors_rule {
     allowed_methods = ["POST", "GET"]
     allowed_origins = ["*"]

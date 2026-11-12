@@ -29,13 +29,13 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Rohit, in this order:**
 
-1. **Next:** run `make secrets` yourself (the agent was not allowed to write to SSM), then set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
-2. A9 (one session): `-var enable_private_workers=true`, a SAST scan completes through the endpoints, then apply without it. About 0.03 USD an hour while on.
-3. A13 and A5 (`enable_api = true`): `make images` for `api` and `web`, apply, `/health` through the ALB, stop the task and watch it come back. Turn it off after.
+1. **Next:** A13: the `api` and `web` images are in ECR and secrets are in SSM. Apply with `-var enable_api=true` (the agent's apply was refused as a production deploy), check `/health` and the console through the ALB, stop the task and watch it come back, then apply without the flag.
+2. Set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
+3. A5: the curl walkthrough (create scan, upload, start, poll) while the API is on in step 1.
 4. A10: `make plan` from a fresh clone shows no changes.
 5. A12 and A6: a test repository under `r7bb` with the webhook, and a GitHub token in SSM.
 6. A8: `make load` with the API on, and one alarm email.
-7. Merge order for the open stack once Allen approves: #22, then #24, then #25 (Juice Shop, needs A9).
+7. Merge order once Allen approves: #26, then #27, and #22, then #24, then #25 (Juice Shop; A9 works, so it can deploy with the flag on).
 
 **Allen:**
 
@@ -57,7 +57,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **A6 GitHub PR gate.** Test repo under `r7bb`, webhook to `/webhooks/github`, token in SSM. *Check: a PR adding a seeded SQL injection gets a failing `ush/sast` status and a summary comment; a clean PR passes.*
 * [x] **A7 Reaper** (D7, D16). New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute sweep. A task that stops without a report, a scan past its time box, a scan stuck in `STARTING` or a job stuck in `FETCHING_SOURCE` gets an error report (written only if none exists), and the processor fails the scan. Terminal states never change and late reports are ignored. *Check: a worker that exits 1 without a report, a worker that sleeps past its time box, and an image that cannot be pulled all end the job as FAILED with an alert.*
 * [ ] **A8 Monitoring, tracing and load** (D21). Job ID in every log line, a `job_id` tag on tasks, `scripts/trace_job.sh`. Alarms on DLQ, queue age, Lambda errors, reaper failures, stuck scans, ALB 5xx. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
-* [ ] **A9 Private network** (D15). Our own VPC with public and private subnets in two AZs. Workers and Juice Shop are private, with the S3 gateway endpoint and ECR API, ECR Docker and Logs interface endpoints behind `enable_private_workers`. Security groups: SAST egress to the endpoints only, pentest egress to Juice Shop and the endpoints. Confirm Learner Lab allows interface endpoints. *Check: a SAST task cannot reach github.com but still completes; the endpoints cost nothing once the flag is off.*
+* [x] **A9 Private network** (D15). Our own VPC with public and private subnets in two AZs. Workers and Juice Shop are private, with the S3 gateway endpoint and ECR API, ECR Docker and Logs interface endpoints behind `enable_private_workers`. Security groups: SAST egress to the endpoints only, pentest egress to Juice Shop and the endpoints. Confirm Learner Lab allows interface endpoints. *Check: a SAST task cannot reach github.com but still completes; the endpoints cost nothing once the flag is off.*
 * [ ] **A10 Terraform remote state** (D19). `scripts/bootstrap_state.sh` creates `ush-tfstate-{account_id}` (versioned, encrypted, public access blocked). Partial `backend "s3"` with `use_lockfile = true`; `make init` passes the bucket. Runbook updated. Do this before A2. *Check: `make plan` from a fresh clone sees the same state, and a second concurrent `plan` waits on the lock.*
 * [x] **A11 One task per scan** (D17). Dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and the event source mapping gets `maximum_concurrency = 2`. Unit tests with a fake table and fake ECS. *Check: two deliveries of the same message start one task; a crash between `RunTask` and the update does not start a second.*
 * [ ] **A12 Webhook Lambda** (D18). ALB sends `/webhooks/*` to a Lambda that checks the HMAC, downloads the PR zip to S3 under a size limit, and enqueues. The API no longer handles webhooks. *Check: with the API service stopped, a PR still gets its `ush/sast` status.*
@@ -104,6 +104,8 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * **A11 on AWS:** two deliveries of one message started one task; the dispatcher logged "was claimed by another delivery".
 * **A10 lock:** a second `plan` during the first stopped with "Error acquiring the state lock".
 * **Real SAST on AWS:** the B1 image failed with `PermissionError`: Fargate creates the `/scratch` bind mount as root 0755 and copies the image directory's owner only when the Dockerfile has a matching `VOLUME` line ([ECS bind mounts](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html)). Local runs used tmpfs, so they never hit it. Pushed a test image that adds only `VOLUME ["/scratch"]` on top of B1's: the scan completed in 42 s with 1 NEW finding and one task for two deliveries. The repository Dockerfile is Allen's; handoff below.
+* **A9:** with `enable_private_workers = true`, Learner Lab created the ECR API, ECR Docker and Logs interface endpoints. The real SAST image completed from the private subnet: no public IP, and the `ush_private` route table holds only the local route and the S3 gateway endpoint, so there is no path to github.com or anywhere else. The first scan pulled its image in 111 s (cold endpoints, 141 s to container start); the second pulled in 14 s (38 s to container start). Applied without the flag afterwards: only the free S3 gateway endpoint is left.
+* `make secrets` ran with Rohit's approval (no GitHub token yet).
 * Measured for DEMO.md: submit to container start 17 to 20 s with the fake worker and 22 to 30 s with the real SAST image (7 scans, ECS `startedAt` minus job `created_at`); image pull 4 to 9 s. Cost Explorer showed 0.004 USD for November so far, but it lags about a day, so this session is not in it yet; check S4 tomorrow.
 * Cost: nothing with an hourly charge is running (no NAT, ALB, interface endpoints or API service). The three `t2.micro` instances in the default VPC are the course's own (`Student-Dev-Server`, `cs6620-t3e1-*`), not ours.
 

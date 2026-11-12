@@ -49,13 +49,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
   }
 }
 
-# Browser uploads with presigned POST. Tighten allowed_origins to the ALB URL once it exists.
+# The console's browser code posts source zips straight to S3 with a presigned POST, so only the console's
+# own origin (and local compose, var.upload_origins) may do that. Nothing in the browser reads from S3.
+locals {
+  upload_origins = concat(var.enable_api ? ["http://${aws_lb.api[0].dns_name}"] : [], var.upload_origins)
+}
+
 resource "aws_s3_bucket_cors_configuration" "artifacts" {
+  count                 = length(local.upload_origins) > 0 ? 1 : 0
   bucket                = data.aws_s3_bucket.artifacts.id
   expected_bucket_owner = data.aws_caller_identity.current.account_id
   cors_rule {
-    allowed_methods = ["POST", "GET"]
-    allowed_origins = ["*"]
+    allowed_methods = ["POST"]
+    allowed_origins = local.upload_origins
     allowed_headers = ["*"]
     max_age_seconds = 600
   }

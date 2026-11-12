@@ -63,6 +63,16 @@ def test_t4_the_bootstrap_checks_ownership_and_blocks_public_access_first():
     assert 'ensure_bucket "ush-tfstate-$ACCOUNT"' in script and 'ensure_bucket "ush-artifacts-$ACCOUNT"' in script
 
 
+def test_t4_only_the_console_origin_may_post_uploads():
+    """Browsers may only POST presigned uploads, from the console behind the ALB or a listed origin, never `*`."""
+    body = block(TF / "storage.tf", 'resource "aws_s3_bucket_cors_configuration" "artifacts"')
+    assert setting(body, "allowed_methods") == '["POST"]'
+    assert setting(body, "allowed_origins") == "local.upload_origins"
+    origins = setting(block(TF / "storage.tf", "locals"), "upload_origins")
+    assert '"*"' not in origins and "aws_lb.api[0].dns_name" in origins
+    assert "can(regex(" in block(TF / "variables.tf", 'variable "upload_origins"')
+
+
 def test_t4_uploads_expire():
     body = block(TF / "storage.tf", 'resource "aws_s3_bucket_lifecycle_configuration" "artifacts"')
     assert setting(body, "prefix") == '"uploads/"' and setting(body, "days") == "var.upload_retention_days"

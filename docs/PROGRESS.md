@@ -87,6 +87,20 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-11, Rohit (with Claude), Juice Shop target on ECS (D23 handoff)
+
+#### Done
+
+* `infra/terraform/juice_shop.tf` behind `enable_juice_shop` (off by default; needs `enable_private_workers`): Juice Shop in its own Fargate task with no task role, the verification facade in another with LabRole, both private with no public IP; the facade finds Juice Shop through a Cloud Map name, `juice-shop.ush.internal`. Security groups: Juice Shop takes 3001 from the facade only; the facade takes 3000 from the pentest worker and the API.
+* **Fixed cost note:** about 0.04 USD an hour while on (0.5 vCPU and 1 GB plus 0.25 vCPU and 0.5 GB, and a small Cloud Map namespace charge), on top of the private worker endpoints. Turn it on for pentest sessions only.
+* The facade's backend address is configurable (`JUICE_SHOP_BACKEND`, default `127.0.0.1:3001` for local and compose). ECR repos and `push_images.sh` targets added for `juice` and `juice-proof`.
+* Posture tests: the Juice Shop task definition has no task role (mutation checked) and its only ingress is from the facade on 3001.
+
+**Not yet verified:** on AWS, including whether Learner Lab allows Cloud Map. Stacked on #24, which is stacked on #22.
+
+**Next for Rohit:** fresh Learner Lab credentials, then A2.
+**Handoff for Allen:** `workers/juice_shop/proxy.py` gained `JUICE_SHOP_BACKEND`; the default keeps local behaviour.
+
 ### 2026-11-02, Rohit (with Claude), review of PR #24 (B2)
 
 #### Done

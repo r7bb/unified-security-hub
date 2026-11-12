@@ -6,10 +6,24 @@ The practice app listens on 3001; scanners reach only this facade on port 3000.
 
 import http.client
 import os
+import re
+from collections.abc import Mapping
 
 import boto3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+BACKEND = re.compile(r"^(?P<host>[A-Za-z0-9.-]+):(?P<port>[0-9]{1,5})$")
+
+
+def backend_address(env: Mapping[str, str]) -> tuple[str, int]:
+    """Where Juice Shop listens. The same task by default; its own task on ECS (D23), e.g. juice-shop.ush.internal."""
+    value = env.get("JUICE_SHOP_BACKEND", "127.0.0.1:3001")
+    match = BACKEND.match(value)
+    if not match or not 0 < int(match["port"]) < 65536:
+        raise ValueError("JUICE_SHOP_BACKEND must be host:port")
+    return match["host"], int(match["port"])
+
 
 HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
                "transfer-encoding", "upgrade", "content-length"}
@@ -36,7 +50,7 @@ def verification_proof() -> bytes:
 
 
 class Handler(BaseHTTPRequestHandler):
-    backend_port = 3001
+    backend_host, backend_port = "127.0.0.1", 3001  # set from JUICE_SHOP_BACKEND in main()
     timeout = 10  # a client that stalls mid request is dropped instead of holding a thread forever
 
     def log_message(self, format: str, *args: object) -> None:
@@ -86,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_HEADERS}
-        connection = http.client.HTTPConnection("127.0.0.1", self.backend_port, timeout=10)
+        connection = http.client.HTTPConnection(self.backend_host, self.backend_port, timeout=10)
         try:
             connection.request(self.command, self.path, body=body, headers=headers)
             response = connection.getresponse()
@@ -121,6 +135,7 @@ def main() -> None:
     stored = bool(os.environ.get("JUICE_SHOP_PROOF_BUCKET") and os.environ.get("JUICE_SHOP_PROOF_KEY"))
     if direct == stored:
         raise SystemExit("Configure exactly one ownership-proof source: local token or S3 bucket/key")
+    Handler.backend_host, Handler.backend_port = backend_address(os.environ)
     ThreadingHTTPServer(("0.0.0.0", 3000), Handler).serve_forever()
 
 

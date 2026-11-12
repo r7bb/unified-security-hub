@@ -138,3 +138,18 @@ def test_folded_header_values_are_refused_not_forwarded(server):
     reply = raw(server, b"GET /api HTTP/1.1\r\nHost: x\r\nX-Evil: a\r\n b\r\n\r\n")
     assert reply.startswith(b"HTTP/1.0 400")
     assert server[1] == []
+
+
+@pytest.mark.parametrize("env, expected", [
+    ({}, ("127.0.0.1", 3001)),                                                   # same task, local and compose
+    ({"JUICE_SHOP_BACKEND": "juice-shop.ush.internal:3001"}, ("juice-shop.ush.internal", 3001)),  # D23 on ECS
+])
+def test_the_backend_address_is_configurable(proxy, env, expected):
+    assert proxy.backend_address(env) == expected
+
+
+@pytest.mark.parametrize("value", ["juice-shop", "juice-shop:0", "juice-shop:70000", "http://juice-shop:3001",
+                                   "juice shop:3001", ":3001", "juice-shop:3001/path"])
+def test_a_malformed_backend_address_stops_the_facade(proxy, value):
+    with pytest.raises(ValueError):
+        proxy.backend_address({"JUICE_SHOP_BACKEND": value})

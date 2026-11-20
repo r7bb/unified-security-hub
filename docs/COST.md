@@ -41,7 +41,7 @@ design costs more if it runs all month:
 
 * **Public IPv4:** about 11 USD a month for the ALB and the API task. The proposal did not count IPv4 charges.
 * **API host:** the Fargate task is about 21 USD a month more than the t3.small. In exchange ECS restarts it and there
-  is no user data script (D18), and it has the 1 vCPU that A8's latency target needs (D25).
+  is no user data script (D18), and it has 1 vCPU for A8's burst latency (D25), which halves it but does not yet meet the 300 ms target.
 
 ## How we keep the bill down
 

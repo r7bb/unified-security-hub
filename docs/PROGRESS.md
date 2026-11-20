@@ -33,7 +33,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 2. Set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
 3. A5: the curl walkthrough (create scan, upload, start, poll) while the API is on in step 1.
 4. A12 and A6: a test repository under `r7bb` with the webhook, and a GitHub token in SSM.
-5. A8: `make load` with the API on, and one alarm email.
+5. A8: `make load` fails the 300 ms burst target on 1 vCPU (474 and 521 ms, no lost scans); waiting on Allen's answer to the asynchronous start proposal. Also one alarm email.
 6. Merge order once Allen approves: #26, then #27, and #22, then #24, then #25 (Juice Shop; A9 works, so it can deploy with the flag on).
 
 **Allen:**
@@ -81,9 +81,35 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
-### 2026-11-20, Rohit (with Claude), A8 API size (D25)
+### 2026-11-20, Rohit (with Claude), A8 API size (D25) and load test on 1 vCPU
 
 #### Done
+
+* **Fixed hourly cost added, approved by Rohit:** the API service default goes from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB (D25). About 0.025 USD an hour more while `enable_api` is on, nothing while it is off. Session rate with the API on is about 0.085 USD an hour; left running all month about 67 USD. COST.md, the runbook and S4 updated.
+* **A8 `make load` on 1 vCPU,** two runs of 20 scans each against the ALB, with the real SAST image:
+
+| | Run 1 | Run 2 | Target |
+|---|---|---|---|
+| Burst p95 (20 creates and 20 starts) | 474 ms | 521 ms | 300 ms |
+| Poll p95 (reported only) | 133 ms | 127 ms | |
+| Scans | 20 COMPLETED, none lost | 20 COMPLETED, none lost | 95 percent, none lost |
+
+* 1 vCPU roughly halves the burst latency (start alone was 1 to 1.2 s on 0.5 vCPU) but does not meet 300 ms. The pipeline side of A8 passes: 40 of 40 scans completed and none were lost. D25 and COST.md say so.
+
+**Not yet verified:** A8's latency target (failed on 1 vCPU), so A8 stays unticked. Alert email still unverified (no `alert_email`). The API service and ALB are on until an apply without `enable_api`.
+
+**Next for Rohit:** if Allen agrees to the asynchronous start below, build it as its own A8 change, rerun `make load`, and then decide whether the API can go back to 0.5 vCPU.
+
+**Handoff for Allen: proposal for an asynchronous start (needs your agreement, API contract change).** Today `POST /api/scans/{id}/start` downloads the whole zip and runs `validate_zip` before it queues the job, so 20 starts at once queue on the API's CPU. The SAST worker already downloads the zip again and rejects an unsafe archive with `safe_extract_or_clean`, which ends the scan FAILED with "Source archive failed safety validation". The proposal:
+
+* start keeps its 404 (unknown job), 409 (not `AWAITING_UPLOAD`) and 400 for a missing upload, using one `head_object` instead of a download;
+* it then queues the job and returns 200 with `QUEUED`, without downloading or validating the zip;
+* a hostile or invalid zip no longer gets a 400 from start. The job goes QUEUED, then FAILED, with the worker's error in `errors.sast`, which the job page already polls (D20);
+* the safety check is unchanged in strength: no submitted code is extracted anywhere except the worker's `/scratch`, and `safe_zip.py` stays as strict.
+
+What changes for the console: the upload form can no longer show "rejected archive" straight away; the job page shows the failure a few seconds later. `docs/CONTRACTS.md` C6 and the start tests would change in the same PR. Tell us whether the console can live with that, or whether you'd rather keep the synchronous check and accept the latency.
+
+### Done
 
 * **Fixed hourly cost added, approved by Rohit:** the API service default goes from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB (D25). About 0.025 USD an hour more while `enable_api` is on, nothing while it is off. Session rate with the API on is about 0.085 USD an hour; left running all month about 67 USD. COST.md, the runbook and S4 updated.
 * Chosen over an asynchronous start, which would have changed the API contract.

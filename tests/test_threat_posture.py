@@ -35,7 +35,7 @@ def setting(body: str, name: str) -> str:
                                   "restrict_public_buckets"])
 def test_t4_the_bucket_blocks_every_kind_of_public_access(name):
     body = block(TF / "storage.tf", 'resource "aws_s3_bucket_public_access_block" "artifacts"')
-    assert setting(body, "bucket") == "aws_s3_bucket.artifacts.id"
+    assert setting(body, "bucket") == "data.aws_s3_bucket.artifacts.id"
     assert setting(body, name) == "true"
 
 
@@ -43,6 +43,24 @@ def test_t4_the_bucket_is_encrypted_and_versioned():
     assert setting(block(TF / "storage.tf", 'resource "aws_s3_bucket_server_side_encryption_configuration"'),
                    "sse_algorithm") == '"AES256"'
     assert setting(block(TF / "storage.tf", 'resource "aws_s3_bucket_versioning"'), "status") == '"Enabled"'
+
+
+@pytest.mark.parametrize("kind", ["aws_s3_bucket_server_side_encryption_configuration", "aws_s3_bucket_versioning",
+                                  "aws_s3_bucket_lifecycle_configuration", "aws_s3_bucket_cors_configuration"])
+def test_t4_bucket_settings_apply_only_to_a_bucket_this_account_owns(kind):
+    body = block(TF / "storage.tf", f'resource "{kind}" "artifacts"')
+    assert setting(body, "expected_bucket_owner") == "data.aws_caller_identity.current.account_id"
+
+
+def test_t4_the_bootstrap_checks_ownership_and_blocks_public_access_first():
+    """D24: the bucket names are predictable, so every call must refuse a bucket another account owns."""
+    script = (TF.parents[1] / "scripts" / "bootstrap_state.sh").read_text()
+    calls = re.findall(r"aws s3api (head-bucket|put-[a-z-]+)[^\n]*", script)
+    assert set(calls) == {"head-bucket", "put-public-access-block", "put-bucket-versioning", "put-bucket-encryption"}
+    for line in re.findall(r"aws s3api (?:head-bucket|put-[a-z-]+)[^\n]*", script):
+        assert '--expected-bucket-owner "$ACCOUNT"' in line, line
+    assert script.index("put-public-access-block") < script.index("put-bucket-versioning")
+    assert 'ensure_bucket "ush-tfstate-$ACCOUNT"' in script and 'ensure_bucket "ush-artifacts-$ACCOUNT"' in script
 
 
 def test_t4_uploads_expire():

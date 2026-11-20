@@ -21,7 +21,7 @@ resource "aws_lambda_function" "reaper" {
     variables = {
       CLUSTER                 = aws_ecs_cluster.scans.name
       JOBS_TABLE              = aws_dynamodb_table.jobs.name
-      BUCKET                  = aws_s3_bucket.artifacts.bucket
+      BUCKET                  = data.aws_s3_bucket.artifacts.bucket
       SAST_TIMEOUT_SECONDS    = tostring(var.scan_timeout_seconds["sast"])
       PENTEST_TIMEOUT_SECONDS = tostring(var.scan_timeout_seconds["pentest"])
     }

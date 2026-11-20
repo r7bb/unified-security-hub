@@ -2,9 +2,12 @@
 
 Message shape: docs/CONTRACTS.md (C2).
 
-When the cap is reached the job is not failed. It is re-sent with a delay and a
-deferral counter, so SQS receive attempts (and the dead letter queue after 3)
-stay reserved for real errors such as RunTask API failures.
+When the cap is reached the job is not failed. It is re-sent after a short fixed
+delay with a little jitter, so a slot that frees up is used within about 45 s, and
+SQS receive attempts (and the dead letter queue after 3) stay reserved for real
+errors such as RunTask API failures. A scan whose job was queued more than
+MAX_QUEUE_SECONDS ago is never claimed; the message goes to the dead letter queue
+and the reaper, which waits longer on the same clock, fails the scan (D16).
 
 Each scan starts at most one task (docs/DECISIONS.md D17). A scan is claimed
 QUEUED -> STARTING before RunTask, and RunTask gets a clientToken per scan, so a
@@ -14,6 +17,7 @@ duplicate delivery or a retry after a crash gets the same task back from ECS.
 import json
 import logging
 import os
+import random
 from datetime import datetime, timezone
 from typing import Any
 
@@ -35,7 +39,11 @@ SUBNETS = os.environ["SUBNETS"].split(",")
 # DISABLED in the private subnets, where workers reach AWS through VPC endpoints (docs/DECISIONS.md D15).
 ASSIGN_PUBLIC_IP = os.environ.get("ASSIGN_PUBLIC_IP", "ENABLED")
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_SCANS", "4"))
-MAX_DEFERRALS = int(os.environ.get("MAX_DEFERRALS", "20"))
+DEFER_SECONDS = int(os.environ.get("DEFER_SECONDS", "30"))
+DEFER_JITTER = int(os.environ.get("DEFER_JITTER_SECONDS", "15"))  # spreads a burst of waiting scans
+# Measured from the job's updated_at, the reaper's clock too. Keep it well under the reaper's queue limit (4500 s),
+# so a scan the reaper may fail is never launched.
+MAX_QUEUE_SECONDS = int(os.environ.get("MAX_QUEUE_SECONDS", "3600"))
 # Longer than the Lambda timeout and shorter than the SQS visibility timeout (infra/terraform).
 RETRY_STARTING_AFTER = int(os.environ.get("RETRY_STARTING_AFTER", "120"))
 TIMEOUTS = {"sast": os.environ.get("SAST_TIMEOUT_SECONDS", "600"),
@@ -60,13 +68,17 @@ def running_tasks() -> int:
     return count
 
 
+def queued_for(job: dict) -> float:
+    """Seconds since the job was queued. updated_at is set then; later writes only move it later."""
+    since = job.get("updated_at") or job.get("created_at")
+    return (now() - datetime.fromisoformat(since)).total_seconds() if since else 0.0
+
+
 def defer(msg: dict) -> None:
     n = msg.get("deferrals", 0) + 1
-    if n > MAX_DEFERRALS:
-        raise RuntimeError(f"job {msg['job_id']} deferred {n} times, giving up")
-    msg["deferrals"] = n
-    sqs.send_message(QueueUrl=QUEUE_URL, MessageBody=json.dumps(msg), DelaySeconds=min(900, 30 * n))
-    log.info("cap reached, deferred job %s (attempt %d)", msg["job_id"], n)
+    delay = DEFER_SECONDS + random.randint(0, DEFER_JITTER)
+    sqs.send_message(QueueUrl=QUEUE_URL, MessageBody=json.dumps({**msg, "deferrals": n}), DelaySeconds=delay)
+    log.info("cap reached, deferred job %s for %d s (attempt %d)", msg["job_id"], delay, n)
 
 
 def launch(msg: dict, scan_type: str) -> str:
@@ -167,6 +179,9 @@ def dispatch(msg: dict) -> None:
     # Retries reuse the same clientToken, so ECS returns the task the dead invocation started.
     for scan_type in retries:
         start(msg, scan_type)
+    waited = queued_for(job)
+    if new and waited > MAX_QUEUE_SECONDS:
+        raise RuntimeError(f"job {msg['job_id']} waited {waited:.0f} s for a free slot, giving up; the reaper fails it")
     if new and running_tasks() + len(new) > MAX_CONCURRENT:
         defer(msg)
         return

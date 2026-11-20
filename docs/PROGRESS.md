@@ -81,6 +81,21 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-11-20, Rohit (with Claude), queued scans always end (D16)
+
+#### Done
+
+* Found during the A8 load test on AWS: with 55 scans waiting, the dispatcher re-sent each one after 30 s times its attempt number, so when a slot freed up every message was still delayed. It launched 60 scans in 30 minutes against a cap of 4, about half the possible rate. After 20 deferrals a message would go to the dead letter queue, and the reaper never looked at `QUEUED` scans, so that job would have stayed `QUEUED` forever (D16).
+* Dispatcher: a waiting scan is re-sent after 30 s plus up to 15 s of jitter. It never claims a scan whose job was queued more than an hour ago (the job's `updated_at`, the reaper's clock), instead of giving up after 20 tries.
+* Reaper: a scan of a `QUEUED` or `RUNNING` job that is still `QUEUED` 75 minutes after the job was queued gets an error report, and the processor fails it. `AWAITING_UPLOAD` jobs are left alone.
+* Regression tests for both. `core/ush_core/jobs.py` changed, so both of us review.
+
+**Not yet verified:** on AWS. After merge, `make build` and apply, then a burst larger than the cap should drain at close to 4 scans a minute.
+
+**Next for Rohit:** apply after merge and rerun `make load`.
+
+**Handoff for Allen:** review, since `core/` is shared. No contract changes.
+
 ### 2026-11-11, Rohit (with Claude), A13 upload origins
 
 #### Done

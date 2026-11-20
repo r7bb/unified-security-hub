@@ -4,7 +4,8 @@ Two EventBridge triggers (infra/terraform/reaper.tf):
 * ECS Task State Change, STOPPED, in our cluster. If the task left no report, it crashed, ran out of
   memory, never started, or exited without writing one.
 * A schedule every 5 minutes. Scans past their time box (their task is stopped), scans stuck STARTING,
-  and jobs stuck FETCHING_SOURCE.
+  jobs stuck FETCHING_SOURCE, and scans left QUEUED past the queue limit (their message died in the
+  dead letter queue, or the dispatcher gave up waiting for a slot).
 
 The reaper never writes job state. It writes the missing report as an error envelope, only if no report
 exists (S3 conditional write), and the processor fails the scan through its normal path: one writer for
@@ -43,6 +44,8 @@ LIMITS = Timeouts(
     grace=int(os.environ.get("GRACE_SECONDS", "300")),
     start=int(os.environ.get("START_TIMEOUT_SECONDS", "600")),
     fetch=int(os.environ.get("FETCH_TIMEOUT_SECONDS", "900")),
+    # The dispatcher gives up after an hour; the margin covers the dead letter queue's three receives.
+    queue=int(os.environ.get("QUEUE_TIMEOUT_SECONDS", "4500")),
 )
 
 

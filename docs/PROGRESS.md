@@ -81,6 +81,17 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-11-19, Rohit (with Claude), lab restart
+
+#### Done
+
+* After the lab restart the stack was intact, but the SQS event source mapping for the dispatcher was `Disabled` (`USER_INITIATED`), so no scan would start. A plain apply re-enabled it and applied #27's upload origins (`POST` from `http://localhost:3000` only until the ALB exists). Runbook has a new "After a lab restart" section.
+* `make smoke` passed, and a real SAST scan with the `/scratch` volume image completed in 53 s with one task.
+
+**Not yet verified:** A13, A5, A8, A12 and A6, which need the API on.
+
+**Next for Rohit:** apply with `-var enable_api=true`, then the A13 checks.
+
 ### 2026-11-11, Rohit (with Claude), A13 upload origins
 
 #### Done

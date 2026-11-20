@@ -1,5 +1,5 @@
 output "bucket" {
-  value = aws_s3_bucket.artifacts.bucket
+  value = data.aws_s3_bucket.artifacts.bucket
 }
 
 output "queue_url" {

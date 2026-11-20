@@ -20,7 +20,7 @@ resource "aws_lambda_function" "webhook" {
   environment {
     variables = {
       JOBS_TABLE           = aws_dynamodb_table.jobs.name
-      BUCKET               = aws_s3_bucket.artifacts.bucket
+      BUCKET               = data.aws_s3_bucket.artifacts.bucket
       QUEUE_URL            = aws_sqs_queue.scans.url
       WEBHOOK_SECRET_PARAM = var.webhook_secret_param
       GITHUB_TOKEN_PARAM   = var.github_token_param

@@ -114,3 +114,14 @@ variable "pentest_target_ports" {
   type        = list(number)
   default     = [3000]
 }
+
+# Extra browser origins allowed to upload to the artifacts bucket, besides the console behind the ALB.
+# Local compose (deploy/compose) serves the console here and uploads to the real bucket.
+variable "upload_origins" {
+  type    = list(string)
+  default = ["http://localhost:3000"]
+  validation {
+    condition     = alltrue([for o in var.upload_origins : can(regex("^https?://[^/*]+$", o))])
+    error_message = "Each upload origin is a scheme and host, with no path and no wildcard."
+  }
+}

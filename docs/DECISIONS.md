@@ -88,3 +88,12 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
 * One scan-wide deadline covers download, extraction and both tools; interrupts kill scanner process groups. Report writes preserve the first report using `IfNoneMatch="*"` and retry only conditional conflicts, bounded to three attempts.
 
 Sources: [Semgrep CLI](https://docs.semgrep.dev/cli-reference), [Gitleaks config and CLI](https://github.com/gitleaks/gitleaks/tree/v8.30.1), [Gitleaks release checksums](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1).
+
+**D24 The artifacts bucket lives outside Terraform.** Learner Lab's service control policy denies `s3:GetBucketObjectLockConfiguration`, and the AWS provider's `aws_s3_bucket` resource reads it on every create and refresh, so the first apply failed (A2). The bucket is now made the same way as the state bucket (D19).
+
+* `scripts/bootstrap_state.sh` creates `ush-artifacts-{account_id}` next to `ush-tfstate-{account_id}`: versioned, encrypted, public access blocked. It is safe to rerun, and `make init` runs it, so `plan`, `apply` and `destroy` work whether or not the buckets exist yet.
+* Terraform reads the bucket with `data "aws_s3_bucket"` and still owns its settings: public access block, encryption, versioning, the `uploads/` lifecycle rule, CORS and the processor's event notification.
+* Both names are predictable, so every bootstrap call passes `--expected-bucket-owner`, and Terraform sets `expected_bucket_owner` on the settings that accept it. A bucket that exists in another account stops the bootstrap with an error instead of being used.
+* `make destroy` removes the Terraform-owned settings, then runs the bootstrap again so the bucket keeps its public access block, versioning and encryption.
+* **Retention:** the bucket and its objects outlive `make destroy`. That includes uploaded source zips (submitted code), raw reports and SARIF files. Before D24, `force_destroy` deleted them at the end of each session. Uploads expire under the lifecycle rule only while the stack is up. To delete everything, empty the bucket, including old versions, from the S3 console. A Learner Lab reset deletes it too. At course scale the storage costs cents.
+* The bucket name no longer needs a random suffix, so the `random` provider is gone.

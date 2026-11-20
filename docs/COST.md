@@ -55,4 +55,4 @@ Learner Lab ends every session with `make destroy`, so we never pay for a full m
 
 * Keep `enable_api = false` while working on the pipeline.
 * Turn `enable_private_workers` on only for the session that shows it, then `make destroy`.
-* `make destroy` at the end of every session. The state bucket stays and costs cents.
+* `make destroy` at the end of every session. The state and artifacts buckets stay (D19, D24) and cost cents.

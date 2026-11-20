@@ -10,6 +10,8 @@ COPY core/ush_core /app/ush_core
 COPY workers/sast/entrypoint.py /app/entrypoint.py
 COPY workers/sast/rules /rules
 RUN useradd --uid 10001 --no-create-home scanner && mkdir /scratch && chown 10001 /scratch
+# Fargate mounts /scratch as root unless the image declares it a volume; this keeps it owned by the scanner.
+VOLUME ["/scratch"]
 ENV PYTHONPATH=/app HOME=/scratch TMPDIR=/scratch XDG_CACHE_HOME=/scratch/.cache \
     SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SETTINGS_FILE=/scratch/semgrep-settings.yml \
     PYTHONDONTWRITEBYTECODE=1

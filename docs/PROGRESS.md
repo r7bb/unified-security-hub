@@ -92,6 +92,19 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Next for Rohit:** apply with `-var enable_api=true`, then the A13 checks.
 
+### 2026-11-19, Allen (with Claude), B1 scratch volume fix
+
+#### Done
+
+* Rohit's A2 run (PR #26) showed the B1 image fails on Fargate with `PermissionError`: Fargate creates the `/scratch` bind mount as root with mode 0755 and copies the image directory's owner only when the Dockerfile declares `VOLUME`. `workers/sast/Dockerfile` now declares `VOLUME ["/scratch"]` after the `chown`; the pentest stub on main gets the same line.
+* Regression test in `tests/test_threat_posture.py`: any worker Dockerfile that creates `/scratch` must chown it and declare it a volume afterwards. It failed for `sast` and `pentest` before the fix.
+* Python: 216 passed, 7 skipped; Ruff clean. The SAST image builds, declares the volume, and writes to `/scratch` as UID 10001 under `docker run --read-only --network none`.
+
+**Not yet verified:** on Fargate. Rohit proved the same one-line change with a test image (real SAST scan COMPLETED in 42 s); push this image with `scripts/push_images.sh sast` after merge.
+
+**Next for Rohit:** review this PR; push the sast image and rerun `scripts/enqueue_scan.py` against it (B3).
+**Next for Allen:** add the same `VOLUME` line to the pentest Dockerfile on PR #24 (merge main into that branch first).
+
 ### 2026-11-11, Rohit (with Claude), A13 upload origins
 
 #### Done

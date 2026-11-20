@@ -81,6 +81,17 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-11-11, Rohit (with Claude), A13 upload origins
+
+#### Done
+
+* The artifacts bucket allowed browser `GET` and `POST` from any origin (`*`), with a TODO to tighten it once the ALB existed. Now it allows only `POST` (the console's presigned upload) from the console behind the ALB and from `upload_origins` (default `http://localhost:3000` for local compose). The rule is left out when there is no origin. Posture test added.
+* Plan on the live stack: one in-place update of the CORS rule.
+
+**Not yet verified:** not applied (the agent's applies are blocked by the permission classifier). An upload from the console through the ALB is part of A13's check.
+
+**Next for Rohit:** apply with the rest of A13 once `make secrets` has run.
+
 ### 2026-11-11, Rohit (with Claude), A2 first deploy and the AWS pipeline checks
 
 #### Done

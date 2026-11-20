@@ -38,7 +38,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Allen:**
 
-1. **Next:** add `VOLUME ["/scratch"]` after the `chown` in `workers/sast/Dockerfile`, and in the pentest Dockerfile on #24. Fargate mounts `/scratch` as root 0755 unless the image declares the volume (details in the session log). Then B3: `scripts/push_images.sh sast` and `python scripts/enqueue_scan.py` should end `COMPLETED` with 1 NEW.
+1. **Next:** B3's SAST half passed on AWS on November 20 (#28 merged, image pushed, scan `COMPLETED` with 1 NEW). Still open: the `VOLUME ["/scratch"]` line in the pentest Dockerfile on #24, then B3's pentest half.
 2. Review this A2 PR, #22 (D13 allowlist) and the D15 to D21 design (S5).
 3. B4: the console against the live API once A13 is up.
 4. B5: the benchmark can use `scripts/enqueue_scan.py` as a pattern for queueing scans without the console.
@@ -66,7 +66,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 * [x] **B1 SAST worker.** Build the SAST worker using Semgrep and Gitleaks (D12 corrected by Allen; D22). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
-* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
+* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
@@ -80,6 +80,20 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-20, Rohit (with Claude), B3 SAST image on AWS
+
+#### Done
+
+* After #28 merged, `scripts/push_images.sh sast` built `ush/sast:latest` from `main` (`sha256:05031802…`), replacing the A2 test image. The image runs as UID 10001 and declares `/scratch` as a volume.
+* `python scripts/enqueue_scan.py --expect COMPLETED` (job `d1414750-c8f2-47dd-b224-6a6e396c057c`): STARTING at 6.3 s, RUNNING at 8.4 s, COMPLETED at 39.9 s, one task, 1 NEW finding. B3's SAST half passes.
+* The lab had restarted; the stack was intact and the dispatcher's queue trigger was `Enabled`.
+
+**Not yet verified:** B3's pentest half, so B3 stays unticked. Nothing hourly is running (API off).
+
+**Next for Rohit:** merge order for #29 to #32 once Allen reviews; then A8 `make load` on 1 vCPU.
+
+**Handoff for Allen:** add the `VOLUME ["/scratch"]` line to the pentest Dockerfile on #24 (merge main in first), then B3's pentest half with `scripts/push_images.sh pentest`.
 
 ### 2026-11-19, Allen (with Claude), B1 scratch volume fix
 

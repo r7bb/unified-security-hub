@@ -87,6 +87,17 @@ The code for A7 to A13 is merged but **nothing has run on AWS yet**. The next st
 
 ## Session log
 
+### 2026-11-19, Allen (with Claude), B2 scratch volume
+
+#### Done
+
+* The pentest image now declares `VOLUME ["/scratch"]` after the `chown`, the same Fargate fix as PR #28 for the SAST image (Fargate mounts `/scratch` as root unless the image declares it a volume). Under `docker run --read-only --network none` the image writes to `/scratch` as UID 1000.
+* The regression test that enforces this for every worker image is in #28. After #28 merges, merge main into this branch; the pentest stub line from #28 conflicts with this image, keep this file's version.
+
+**Not yet verified:** on Fargate (B3 after A2).
+
+**Next for Allen:** merge main once #28 lands and rerun the checks.
+
 ### 2026-11-11, Rohit (with Claude), Juice Shop target on ECS (D23 handoff)
 
 #### Done

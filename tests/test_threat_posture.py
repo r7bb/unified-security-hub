@@ -81,6 +81,20 @@ def test_t6_every_worker_image_ends_as_a_non_root_user(worker):
     assert users and users[-1] not in ("0", "root"), f"{worker} image runs as {users[-1] if users else 'root'}"
 
 
+@pytest.mark.parametrize("worker", sorted(p.parent.name for p in (ROOT / "workers").glob("*/Dockerfile")))
+def test_t6_a_worker_that_writes_to_scratch_declares_it_a_volume_owned_by_its_user(worker):
+    # Fargate creates the /scratch bind mount as root with mode 0755 and copies the image directory's owner only when
+    # the Dockerfile declares VOLUME, so without it the non root worker gets PermissionError on its first write.
+    lines = (ROOT / "workers" / worker / "Dockerfile").read_text().splitlines()
+    made = [i for i, line in enumerate(lines) if re.match(r"RUN\b.*\bmkdir\b.*\s/scratch\b", line)]
+    if not made:
+        pytest.skip(f"{worker} does not create /scratch")
+    volumes = [i for i, line in enumerate(lines) if re.match(r'VOLUME\s+\["/scratch"\]\s*$', line)]
+    chowns = [i for i in made if "chown" in lines[i]]
+    assert chowns, f"{worker} must chown /scratch to its user"
+    assert volumes and volumes[0] > max(made), f"{worker} must declare VOLUME [\"/scratch\"] after creating it"
+
+
 def test_each_checked_terraform_block_appears_exactly_once():
     # block() reads the first match; a second resource with the same header could otherwise be checked instead.
     for path, header in [(TF / "storage.tf", 'resource "aws_s3_bucket_public_access_block" "artifacts"'),

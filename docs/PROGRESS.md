@@ -81,6 +81,22 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-11-19, Rohit (with Claude), S5 design status and PR reviews
+
+#### Done
+
+* S5: D15 to D21 marked agreed in DECISIONS, with what has already run on AWS for each and what is still open. S5's check is Allen approving this pull request.
+* Reviewed and approved #28 (B1 `/scratch` volume). It conflicts with main only in this file; Allen merges main in.
+* #24's new `VOLUME` commit reviewed; approval stands.
+* #22 (D13) out of draft with main merged in (266 passed); #25 brought up to date with #24 (296 passed). Both wait on Allen's review.
+* `main` was rewritten on GitHub to drop the AI co-author trailers. Every commit's tree is unchanged, so no content was lost; new commits leave the trailer out.
+
+**Not yet verified:** nothing new on AWS; the lab is stopped.
+
+**Next for Rohit:** next lab session: A13 apply (`enable_api = true`), then A13, A5 and A8 checks; push the SAST image after #28 merges (B3).
+
+**Handoff for Allen:** approve this PR if you agree with D15 to D21; merge main into #28; review #22, then #25.
+
 ### 2026-11-11, Rohit (with Claude), A13 upload origins
 
 #### Done

@@ -89,7 +89,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * `python scripts/enqueue_scan.py --expect COMPLETED` (job `d1414750-c8f2-47dd-b224-6a6e396c057c`): STARTING at 6.3 s, RUNNING at 8.4 s, COMPLETED at 39.9 s, one task, 1 NEW finding. B3's SAST half passes.
 * The lab had restarted; the stack was intact and the dispatcher's queue trigger was `Enabled`.
 
-**Not yet verified:** B3's pentest half, so B3 stays unticked. Nothing hourly is running (API off).
+**Not yet verified:** B3's pentest half, so B3 stays unticked. The API service (1 vCPU, 2 GB) and its ALB are on, about 0.085 USD an hour, until an apply without `enable_api`.
 
 **Next for Rohit:** merge order for #29 to #32 once Allen reviews; then A8 `make load` on 1 vCPU.
 

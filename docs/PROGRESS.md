@@ -76,10 +76,23 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
-* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 49 USD a month if left running, about 0.06 USD per session hour.
+* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 67 USD a month if left running, about 0.085 USD per session hour with the API on (D25).
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-20, Rohit (with Claude), A8 API size (D25)
+
+#### Done
+
+* **Fixed hourly cost added, approved by Rohit:** the API service default goes from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB (D25). About 0.025 USD an hour more while `enable_api` is on, nothing while it is off. Session rate with the API on is about 0.085 USD an hour; left running all month about 67 USD. COST.md, the runbook and S4 updated.
+* Chosen over an asynchronous start, which would have changed the API contract.
+
+**Not yet verified:** A8's latency target. Nothing is applied yet.
+
+**Next for Rohit:** after #31 merges, apply with `-var enable_api=true` (the task is replaced with the larger size), run `make load`, and tick A8 only if burst p95 is at most 300 ms with no lost jobs. Then apply without the flag.
+
+**Handoff for Allen:** no contract change; review D25 on #31.
 
 ### 2026-11-19, Rohit (with Claude), A13, A5 and A8 on AWS
 

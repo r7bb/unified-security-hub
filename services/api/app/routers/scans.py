@@ -50,11 +50,12 @@ def start_scan(job_id: str):
         raise HTTPException(404, "job not found")
     if job["status"] != "AWAITING_UPLOAD":
         raise HTTPException(409, f"job is {job['status']}")
-    if not store.object_exists(job["source_key"]):
-        raise HTTPException(400, "source.zip has not been uploaded yet")
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "source.zip")
-        store.download_to(job["source_key"], path)
+        try:
+            store.download_to(job["source_key"], path)
+        except store.SourceMissing as exc:
+            raise HTTPException(400, "source.zip has not been uploaded yet") from exc
         try:
             validate_zip(path)
         except UnsafeArchiveError as exc:

@@ -26,11 +26,23 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D12 Scanner implementation (corrected 2026-11-02).** Allen clarified that no scanner code is supplied by the course: the team builds the workers. B1 uses pinned Semgrep and Gitleaks with project-owned offline code rules and Gitleaks' bundled secret rules; B2 builds the ZAP worker. Reuse the existing C3 tool names and parsers. The earlier instruction to obtain course `sast/` and `pentest/` code was an incorrect assumption; D22 records the implementation choices.
 
-**D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2.
+**D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2. **Proposed implementation (draft PR, open until Allen agrees):** `parse_allowed_networks` accepts only networks inside RFC 1918 or IPv6 unique local ranges, refuses anything holding the metadata address, and fails at startup on a bad value; `validate_target_url` then accepts a private address only inside the allowlist, and never loopback, link local, multicast, unspecified, reserved or metadata addresses, nor IPv6 forms that wrap an IPv4 address. A private target must be given as an IP literal (a name could be re-resolved by the scanner), and numeric hosts must be plain dotted decimal; the stored URL is the canonical form. Terraform sets the allowlist to our private subnets for the API and the pentest task.
 
 **D14 Console.** The dashboard is a Next.js app in `dashboard/`, next to the API (one ECS task since D18, an EC2 instance before). The ALB sends `/api/*` and `/health` to port 8000, `/webhooks/*` to the webhook Lambda (D18), and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.
 
-Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: proposed by Rohit, open until Allen agrees** (task S5). A7 to A13 build them; Allen can still change any of them.
+Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: agreed by Rohit and Allen** (task S5, settled when Allen approves the S5 pull request). Either of us can still reopen one with a new decision.
+
+What has run on AWS so far (Learner Lab, 2026-11-11; details in the PROGRESS session log):
+
+| Decision | Evidence on AWS | Still open |
+|---|---|---|
+| D15 Network | A9: the real SAST image completed from the private subnet, through the ECR, Logs and S3 endpoints, with no internet route | Pentest on Juice Shop (D13, #22 to #25) |
+| D16 End states | A7: a crash, a hang past the time box and an image that cannot be pulled all ended FAILED with an alert published | Alert email delivery |
+| D17 One task per scan | A11: two deliveries of one message started one task | |
+| D18 API host independence | | The API service, ALB and webhook (A13, A12) |
+| D19 Terraform state | A10: the lock stopped a second plan; a fresh checkout planned no changes | |
+| D20 Polling | | The console against the live API (B4) |
+| D21 Tracing | `trace_job.sh` followed a real job across the dispatcher, worker and processor logs; tasks carry the `job_id` tag | Alarm email (A8) |
 
 **D15 Network.** We create our own VPC (10.20.0.0/16, two AZs) instead of using the default VPC.
 

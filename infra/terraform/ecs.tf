@@ -115,10 +115,14 @@ resource "aws_ecs_task_definition" "worker" {
   }
 
   container_definitions = jsonencode([{
-    name                   = each.key
-    image                  = "${aws_ecr_repository.repo[each.key].repository_url}:${var.image_tag}"
-    essential              = true
-    user                   = each.value.user
+    name      = each.key
+    image     = "${aws_ecr_repository.repo[each.key].repository_url}:${var.image_tag}"
+    essential = true
+    user      = each.value.user
+    # D13: for the pentest worker's own target check (the worker change is a handoff to Allen).
+    environment = each.key == "pentest" ? [
+      { name = "PENTEST_ALLOWED_NETWORKS", value = join(",", aws_subnet.private[*].cidr_block) }
+    ] : []
     readonlyRootFilesystem = true
     stopTimeout            = 30
     mountPoints            = [{ sourceVolume = "scratch", containerPath = "/scratch", readOnly = false }]

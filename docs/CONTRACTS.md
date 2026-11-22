@@ -63,6 +63,8 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 
 B1 includes `tool_version` for each tool. SAST adapters retain the native finding structures but omit source lines, metavariables, matches and secret values before uploading. Semgrep's `extra.lines` carries `sha256:<digest>` of the whitespace normalized flagged lines instead (Semgrep OSS itself reports `requires login`), so each finding keeps a distinct fingerprint (D9) without source text. Findings use source-relative file paths. Tool failures or incomplete reports produce an error envelope, never an empty clean result.
 
+B2 emits traditional-compatible ZAP fields from the native alert API with `tool_version`. It retains plugin/name/risk/CWE, method and same-origin path only, omitting query values, evidence, request/response data and parameter values before upload.
+
 ## C4 DynamoDB tables
 
 **ush_jobs** (key `job_id`, index `by_project_branch` on `project_branch` + `created_at`)
@@ -86,6 +88,7 @@ B1 includes `tool_version` for each tool. SAST adapters retain the native findin
 ## C5 S3 layout (one private bucket, SSE, versioned)
 
 ```text
+targets/juice-shop-verification.txt   current public ownership proof for the owned practice target
 uploads/{job_id}/source.zip           deleted after 7 days
 reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
 reports/{job_id}/{type}.sarif.json    written by the processor

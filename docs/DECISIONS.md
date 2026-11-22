@@ -59,7 +59,8 @@ What has run on AWS so far (Learner Lab, 2026-11-11; details in the PROGRESS ses
 * Workers time box themselves with `SCAN_TIMEOUT_SECONDS` (SAST 600, pentest 1800) and write an error envelope when it runs out.
 * A reaper Lambda covers every other failure by writing the missing report as an error envelope, only if none exists:
   * ECS `STOPPED` events for a task that left no report (crash, out of memory, failure to start, exit 0 without writing).
-  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, and jobs stuck in `FETCHING_SOURCE`. It scans the jobs table with a filter; no extra index at our size.
+  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, jobs stuck in `FETCHING_SOURCE`, and scans still `QUEUED` 75 minutes after the job was queued. It scans the jobs table with a filter; no extra index at our size.
+* A scan waiting for a slot is re-sent every 30 to 45 s, not on a growing delay. The dispatcher never claims a scan whose job was queued more than an hour ago, and the reaper fails it at 75 minutes on the same clock (`updated_at`), so the two never act on the same scan. Found on AWS on 2026-11-20: a delay of 30 s times the attempt number left free slots idle (60 launches in 30 minutes against a cap of 4), and nothing ended a scan whose message reached the dead letter queue.
 * The processor stays the one writer of outcomes, alerts and PR statuses, so every failure looks the same downstream.
 * Changes C1 (`SCAN_TIMEOUT_SECONDS`) and C4 (`STARTING`, `started_at`).
 

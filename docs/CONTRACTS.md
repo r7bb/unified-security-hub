@@ -15,6 +15,7 @@ Launched by the dispatcher with ECS RunTask. One task per scan type per job.
 | `SOURCE_KEY` | `uploads/{job_id}/source.zip` | not set |
 | `TARGET_URL` | not set | verified base URL |
 | `SCAN_TIMEOUT_SECONDS` | `600` | `1800` |
+| `PENTEST_ALLOWED_NETWORKS` | not set | our private subnet CIDRs, comma separated (D13) |
 
 Rules for every worker:
 
@@ -25,7 +26,7 @@ Rules for every worker:
 * Stops scanning before `SCAN_TIMEOUT_SECONDS` and writes an envelope with `error` set. The reaper stops a task that overruns it by 5 minutes and writes the error envelope itself (D16).
 * A report that arrives after its scan is `COMPLETED` or `FAILED` is ignored.
 * SAST has no internet at scan time (D4). Bake rules and binaries into the image.
-* Pentest calls `validate_target_url(TARGET_URL)` again before scanning.
+* Pentest calls `validate_target_url(TARGET_URL, allowed_networks=parse_allowed_networks(PENTEST_ALLOWED_NETWORKS))` again before scanning.
 
 ## C2 SQS scan message
 
@@ -62,6 +63,8 @@ Built with `ush_core.envelope.build_envelope`, read by `ush_core.normalize.parse
 
 B1 includes `tool_version` for each tool. SAST adapters retain the native finding structures but omit source lines, metavariables, matches and secret values before uploading. Semgrep's `extra.lines` carries `sha256:<digest>` of the whitespace normalized flagged lines instead (Semgrep OSS itself reports `requires login`), so each finding keeps a distinct fingerprint (D9) without source text. Findings use source-relative file paths. Tool failures or incomplete reports produce an error envelope, never an empty clean result.
 
+B2 emits traditional-compatible ZAP fields from the native alert API with `tool_version`. It retains plugin/name/risk/CWE, method and same-origin path only, omitting query values, evidence, request/response data and parameter values before upload.
+
 ## C4 DynamoDB tables
 
 **ush_jobs** (key `job_id`, index `by_project_branch` on `project_branch` + `created_at`)
@@ -85,6 +88,7 @@ B1 includes `tool_version` for each tool. SAST adapters retain the native findin
 ## C5 S3 layout (one private bucket, SSE, versioned)
 
 ```text
+targets/juice-shop-verification.txt   current public ownership proof for the owned practice target
 uploads/{job_id}/source.zip           deleted after 7 days
 reports/{job_id}/{type}.raw.json      written by workers, triggers the processor
 reports/{job_id}/{type}.sarif.json    written by the processor
@@ -103,6 +107,6 @@ All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If t
 | `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
 | `GET /api/findings?project=&branch=&status=` | findings for a branch |
 | `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` (`requester` must not be blank; 422 otherwise) |
-| `POST /api/targets` | body `base_url, owner`. Returns `target_id`, `token` and where to serve it |
+| `POST /api/targets` | body `base_url, owner`. A target in our private subnets (D13) must be an IP address, not a name. Returns `target_id`, `token` and where to serve it |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
 | `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

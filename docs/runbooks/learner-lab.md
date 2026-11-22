@@ -24,6 +24,15 @@ before the session ends.
 5. `make secrets` writes the webhook secret, API key, and GitHub token to SSM
    (`/ush/webhook_secret`, `/ush/api_key`, `/ush/github_token`).
 
+## After a lab restart
+
+Stopping the lab disables the queue's event source mapping (state `Disabled`,
+reason `USER_INITIATED`, seen on 2026-11-19). Scans then wait in the queue and
+never start. Everything else survives the stop. After you start the lab again,
+run a plain `make apply`: its plan shows `enabled = false -> true` on
+`aws_lambda_event_source_mapping.scans` and nothing else unless the code
+changed. Then `python scripts/enqueue_scan.py` should end `COMPLETED`.
+
 ## Apply and images
 
 ```bash

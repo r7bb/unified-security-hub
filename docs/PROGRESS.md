@@ -38,7 +38,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Allen:**
 
-1. **Next:** add `VOLUME ["/scratch"]` after the `chown` in `workers/sast/Dockerfile`, and in the pentest Dockerfile on #24. Fargate mounts `/scratch` as root 0755 unless the image declares the volume (details in the session log). Then B3: `scripts/push_images.sh sast` and `python scripts/enqueue_scan.py` should end `COMPLETED` with 1 NEW.
+1. **Next:** B3's SAST half passed on AWS on November 20 (#28 merged, image pushed, scan `COMPLETED` with 1 NEW). Still open: B3's pentest half (`scripts/push_images.sh pentest`, then the Juice Shop target, A14 on #25). The pentest Dockerfile's `VOLUME` line is in #24.
 2. Review this A2 PR, #22 (D13 allowlist) and the D15 to D21 design (S5).
 3. B4: the console against the live API once A13 is up.
 4. B5: the benchmark can use `scripts/enqueue_scan.py` as a pattern for queueing scans without the console.
@@ -65,8 +65,8 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 ## Track B, Allen
 
 * [x] **B1 SAST worker.** Build the SAST worker using Semgrep and Gitleaks (D12 corrected by Allen; D22). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
-* [ ] **B2 Pentest worker and target.** ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
-* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.*
+* [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
+* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
@@ -80,6 +80,75 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-11-22, Allen (with Claude), review of Rohit's open PRs and #24 sync
+
+#### Done
+
+* Reviewed all open PRs. Merged #33 (B3 SAST on AWS) and #22 (D13, agreed: the allowlist in `core/ush_core/targets.py` is strict and #24's worker uses it). Approved #29 (D15 to D21 agreed), #30 and #32; they conflicted with main in this file, so main was merged into each of their branches (both log entries kept) and all three are merged.
+* Held #31 (stale duplicate `### Done` block in its session log; the asynchronous start proposal is still open for Allen) and asked for changes on #25 (`aws_s3_bucket.artifacts` no longer exists after #26; use `data.aws_s3_bucket.artifacts`).
+* Merged main into this branch (#22, #26, #27, #28, #33). Conflicts kept both sides in `.env.example`, `workers/pentest/Dockerfile` (this branch's version, which has the `VOLUME` line), `docs/DECISIONS.md` and this file. D13 is now marked agreed.
+
+**Not yet verified:** B2 and B3 on AWS (the pentest image and the Juice Shop target have not run there).
+
+**Next for Allen:** answer Rohit's asynchronous start proposal on #31; then B3's pentest half once #25 lands.
+**Next for Rohit:** fix #31 and #25 as commented.
+
+### 2026-11-20, Rohit (with Claude), B3 SAST image on AWS
+
+#### Done
+
+* After #28 merged, `scripts/push_images.sh sast` built `ush/sast:latest` from `main` (`sha256:05031802…`), replacing the A2 test image. The image runs as UID 10001 and declares `/scratch` as a volume.
+* `python scripts/enqueue_scan.py --expect COMPLETED` (job `d1414750-c8f2-47dd-b224-6a6e396c057c`): STARTING at 6.3 s, RUNNING at 8.4 s, COMPLETED at 39.9 s, one task, 1 NEW finding. B3's SAST half passes.
+* The lab had restarted; the stack was intact and the dispatcher's queue trigger was `Enabled`.
+
+**Not yet verified:** B3's pentest half, so B3 stays unticked. The API service (1 vCPU, 2 GB) and its ALB are on, about 0.085 USD an hour, until an apply without `enable_api`.
+
+**Next for Rohit:** merge order for #29 to #32 once Allen reviews; then A8 `make load` on 1 vCPU.
+
+**Handoff for Allen:** add the `VOLUME ["/scratch"]` line to the pentest Dockerfile on #24 (merge main in first), then B3's pentest half with `scripts/push_images.sh pentest`.
+
+### 2026-11-19, Rohit (with Claude), lab restart
+
+#### Done
+
+* After the lab restart the stack was intact, but the SQS event source mapping for the dispatcher was `Disabled` (`USER_INITIATED`), so no scan would start. A plain apply re-enabled it and applied #27's upload origins (`POST` from `http://localhost:3000` only until the ALB exists). Runbook has a new "After a lab restart" section.
+* `make smoke` passed, and a real SAST scan with the `/scratch` volume image completed in 53 s with one task.
+
+**Not yet verified:** A13, A5, A8, A12 and A6, which need the API on.
+
+**Next for Rohit:** apply with `-var enable_api=true`, then the A13 checks.
+
+### 2026-11-19, Rohit (with Claude), S5 design status and PR reviews
+
+#### Done
+
+* S5: D15 to D21 marked agreed in DECISIONS, with what has already run on AWS for each and what is still open. S5's check is Allen approving this pull request.
+* Reviewed and approved #28 (B1 `/scratch` volume). It conflicts with main only in this file; Allen merges main in.
+* #24's new `VOLUME` commit reviewed; approval stands.
+* #22 (D13) out of draft with main merged in (266 passed); #25 brought up to date with #24 (296 passed). Both wait on Allen's review.
+* `main` was rewritten on GitHub to drop the AI co-author trailers. Every commit's tree is unchanged, so no content was lost; new commits leave the trailer out.
+
+**Not yet verified:** nothing new on AWS; the lab is stopped.
+
+**Next for Rohit:** next lab session: A13 apply (`enable_api = true`), then A13, A5 and A8 checks; push the SAST image after #28 merges (B3).
+
+**Handoff for Allen:** approve this PR if you agree with D15 to D21; merge main into #28; review #22, then #25.
+
+### 2026-11-20, Rohit (with Claude), queued scans always end (D16)
+
+#### Done
+
+* Found during the A8 load test on AWS: with 55 scans waiting, the dispatcher re-sent each one after 30 s times its attempt number, so when a slot freed up every message was still delayed. It launched 60 scans in 30 minutes against a cap of 4, about half the possible rate. After 20 deferrals a message would go to the dead letter queue, and the reaper never looked at `QUEUED` scans, so that job would have stayed `QUEUED` forever (D16).
+* Dispatcher: a waiting scan is re-sent after 30 s plus up to 15 s of jitter. It never claims a scan whose job was queued more than an hour ago (the job's `updated_at`, the reaper's clock), instead of giving up after 20 tries.
+* Reaper: a scan of a `QUEUED` or `RUNNING` job that is still `QUEUED` 75 minutes after the job was queued gets an error report, and the processor fails it. `AWAITING_UPLOAD` jobs are left alone.
+* Regression tests for both. `core/ush_core/jobs.py` changed, so both of us review.
+
+**Not yet verified:** on AWS. After merge, `make build` and apply, then a burst larger than the cap should drain at close to 4 scans a minute.
+
+**Next for Rohit:** apply after merge and rerun `make load`.
+
+**Handoff for Allen:** review, since `core/` is shared. No contract changes.
 
 ### 2026-11-20, Rohit (with Claude), A8 API size (D25) and load test on 1 vCPU
 
@@ -108,17 +177,6 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * the safety check is unchanged in strength: no submitted code is extracted anywhere except the worker's `/scratch`, and `safe_zip.py` stays as strict.
 
 What changes for the console: the upload form can no longer show "rejected archive" straight away; the job page shows the failure a few seconds later. `docs/CONTRACTS.md` C6 and the start tests would change in the same PR. Tell us whether the console can live with that, or whether you'd rather keep the synchronous check and accept the latency.
-
-### Done
-
-* **Fixed hourly cost added, approved by Rohit:** the API service default goes from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB (D25). About 0.025 USD an hour more while `enable_api` is on, nothing while it is off. Session rate with the API on is about 0.085 USD an hour; left running all month about 67 USD. COST.md, the runbook and S4 updated.
-* Chosen over an asynchronous start, which would have changed the API contract.
-
-**Not yet verified:** A8's latency target. Nothing is applied yet.
-
-**Next for Rohit:** after #31 merges, apply with `-var enable_api=true` (the task is replaced with the larger size), run `make load`, and tick A8 only if burst p95 is at most 300 ms with no lost jobs. Then apply without the flag.
-
-**Handoff for Allen:** no contract change; review D25 on #31.
 
 ### 2026-11-19, Rohit (with Claude), A13, A5 and A8 on AWS
 
@@ -183,6 +241,47 @@ What changes for the console: the upload form can no longer show "rejected archi
 **Next for Rohit:** `make secrets`, `alert_email`, then A9 and A13 in short sessions.
 
 **Handoff for Allen:** add `VOLUME ["/scratch"]` after the `chown` in `workers/sast/Dockerfile` (and the pentest Dockerfile on #24), push with `scripts/push_images.sh sast`, run `python scripts/enqueue_scan.py`, and tick B3's SAST half when it ends COMPLETED with 1 NEW.
+
+### 2026-11-19, Allen (with Claude), B2 scratch volume
+
+#### Done
+
+* The pentest image now declares `VOLUME ["/scratch"]` after the `chown`, the same Fargate fix as PR #28 for the SAST image (Fargate mounts `/scratch` as root unless the image declares it a volume). Under `docker run --read-only --network none` the image writes to `/scratch` as UID 1000.
+* The regression test that enforces this for every worker image is in #28. After #28 merges, merge main into this branch; the pentest stub line from #28 conflicts with this image, keep this file's version.
+
+**Not yet verified:** on Fargate (B3 after A2).
+
+**Next for Allen:** merge main once #28 lands and rerun the checks.
+
+### 2026-11-02, Rohit (with Claude), review of PR #24 (B2)
+
+#### Done
+
+* Reviewed and verified B2: 243 tests, and the real owned target acceptance test passes on arm64 (ZAP against Juice Shop through the facade on an isolated network). Target safety, redaction, process cleanup and first writer wins hold up.
+* Fixes pushed: the facade drops stalled clients after 10 s and refuses folded header values; ZAP no longer inherits AWS, ECS or job variables (the credentials endpoint stays out of its reach); the worker requires an IP literal before any DNS lookup and checks ownership again after the scan; tests use reserved `192.0.2.x` addresses.
+* D23 records two deployment constraints: Juice Shop runs in its own task with no task role (it is exploitable by design and would otherwise expose LabRole), and what the worker's ownership check does and does not prove.
+
+**Not yet verified:** on AWS.
+
+**Next for Rohit:** when deploying the target, two tasks per D23, and make the facade's backend address configurable.
+**Handoff for Allen** (not blocking): confirm ZAP makes no outbound calls with egress denied (the image test runs on an internal network, so a call would fail silently); check that the passive scan really finished before reading alerts (message count, a second `recordsToScan` check); pin boto3's dependencies; reuse one S3 client with short timeouts in the facade.
+
+### 2026-11-02, Allen (with Codex), B2 private Juice Shop baseline
+
+#### Done
+
+* Synced D13 PR #22 with main, preserving both task/contract/threat-model updates; 213 tests and all checks passed, and its CI is green. It remains a draft requiring joint agreement. B2 is stacked on that branch to consume the allowlist interface without changing its policy.
+* Built a pinned Python 3.12/ZAP 2.17.0 worker and an owned Juice Shop 20.3.0 target with a verification facade. The worker supports private IP literals inside the configured allowlist on HTTP port 3000, rechecks live ownership against the current proof object, and makes four fixed same-origin passive requests with redirects disabled. No crawler, browser execution or active attacks are enabled; this is bounded baseline coverage.
+* Added scan-wide deadlines, scanner process-group cleanup, private reports omitting evidence/query values, conditional first-writer-wins uploads and safe error/exit behavior. Existing core ZAP parsing and SARIF work with the emitted report.
+* The facade serves the proof and proxies only to the fixed local app. A deployed facade reads the public proof from the private artifact bucket, allowing publication/rotation without task replacement or IP changes. Local tests use fixture proof. Added C1/C3/C5 documentation and D23; D22 remains reserved by B1 PR #23.
+* Verification: 243 Python tests pass, one Docker acceptance test is explicitly opt-in; real production-image checks pass for arm64 and amd64 against the owned Juice Shop with no published ports. Scanner runs UID 1000, read-only root and scratch-only writes. Tests model the registered-target handoff and exercise actual proof checks, ZAP, core parsing and SARIF, with fake S3 only. Ruff, Pyright, Markdown lint and Terraform formatting pass.
+
+**Still unverified:** private ECS target hosting, ECR push and real AWS API/S3/processor flow. B2 and B3 stay open until deployment checks pass. No AWS resources were created.
+
+**Hourly cost note:** a persistent Juice Shop/facade Fargate service adds metered cost; provision it only for the demo session and include it in teardown. Proof retrieval uses the existing S3 gateway endpoint, without a new NAT/SSM interface endpoint.
+
+**Next for Rohit:** review D13 #22 before B2; add target ECR/push wiring and a private ECS service with Juice Shop on 3001 and facade on 3000 in one task, existing LabRole, no public IP/ALB. Permit port 3000 only from API/pentest security groups and S3 endpoint access. Register the task's private IP, publish the returned proof at `targets/juice-shop-verification.txt` with SSE AES256, then verify/scan. After #22 merges, merge main into and retarget the B2 PR before final review. No Track A implementation is included in the B2 diff.
+**Next for Allen:** address B2 review and run its deployed acceptance after A2/target hosting; retain separate B1 #23 and console #4 review work. Active attack coverage remains a separate scope decision; B5 must measure this baseline's actual detection.
 
 ### 2026-11-02, Rohit (with Claude), review of PR #4 (B4 console hardening)
 
@@ -271,6 +370,19 @@ What changes for the console: the upload form can no longer show "rejected archi
 
 **Next for Rohit:** A2 with fresh Learner Lab credentials, then the documented smoke and fake-worker runs; review PR #4 after Allen fixes it.
 **Next for Allen:** fix PR #4's trusted client address and add regression tests, resolve its main conflicts, then B1; discuss D13 before completing the private-target worker integration.
+
+### 2026-10-31, Rohit (with Claude), D13 private target allowlist (draft for Allen)
+
+#### Done
+
+* Proposed D13 as a draft PR, tests first since `targets.py` is a hard rule file. `parse_allowed_networks` only accepts networks inside private ranges and refuses ones holding the metadata address; `validate_target_url(..., allowed_networks=...)` accepts a private address only inside the allowlist and never loopback, link local (metadata, ECS credentials), multicast or reserved addresses. 21 new target tests, including a hand built allowlist that tries to open metadata and loopback.
+* Security review fixes: numeric hosts in octal, hex or short form are refused and IP literals are stored canonically (a scanner could read `012.024.012.005` as a different host); a private target must be an IP literal, so DNS cannot be switched under the scanner; IPv6 forms wrapping an IPv4 address (NAT64, 6to4, compatible) are never targets and mapped ones are judged as the IPv4 inside; target verification returns a generic error so it cannot be used to map open ports. The API config test now runs in a subprocess.
+* The API reads `PENTEST_ALLOWED_NETWORKS` at startup (a bad value stops it) and uses it for registration and verification. Terraform sets it to the private subnet CIDRs for the API and the pentest task. The existing `allow_private` local switch is unchanged.
+
+**Not yet verified:** on AWS; needs Juice Shop (B2).
+
+**Next for Rohit:** wait for Allen's answer on D13.
+**Handoff for Allen:** please review the D13 draft. If you agree, `workers/pentest/entrypoint.py` should call `validate_target_url(TARGET_URL, allowed_networks=parse_allowed_networks(os.environ.get("PENTEST_ALLOWED_NETWORKS", "")))`; the task definition already passes the variable (C1). Until then a private target passes registration but the worker refuses it (fails closed). Register Juice Shop by its private IP address.
 
 ### 2026-10-31, Rohit (with Claude), S4 cost estimate
 

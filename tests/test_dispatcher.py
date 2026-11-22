@@ -190,7 +190,32 @@ def test_cap_reached_defers_without_claiming(dispatcher):
     assert _job(dispatcher)["scan_status"]["sast"] == "QUEUED"
     sent = dispatcher.sqs.sent[0]
     assert json.loads(sent["MessageBody"])["deferrals"] == 1
-    assert sent["DelaySeconds"] == 30
+    assert dispatcher.DEFER_SECONDS <= sent["DelaySeconds"] <= dispatcher.DEFER_SECONDS + dispatcher.DEFER_JITTER
+
+
+def test_later_deferrals_wait_the_same_short_time(dispatcher):
+    """Found on AWS: a delay that grew with each deferral left free slots idle while every message waited."""
+    dispatcher.ecs.running = 4
+    dispatcher.dispatch({**_message(), "deferrals": 9})
+    sent = dispatcher.sqs.sent[0]
+    assert sent["DelaySeconds"] <= dispatcher.DEFER_SECONDS + dispatcher.DEFER_JITTER
+    assert json.loads(sent["MessageBody"])["deferrals"] == 10
+
+
+def test_deferral_gives_up_by_time_not_by_count(dispatcher):
+    _set(dispatcher, updated_at=_ago(60))
+    dispatcher.ecs.running = 4
+    dispatcher.dispatch({**_message(), "deferrals": 500})
+    assert len(dispatcher.sqs.sent) == 1
+
+
+def test_a_scan_queued_longer_than_the_limit_is_never_claimed_even_with_a_free_slot(dispatcher):
+    """The reaper may fail it on the same clock; launching it now could waste a task or race the reaper (D16)."""
+    _set(dispatcher, updated_at=_ago(dispatcher.MAX_QUEUE_SECONDS + 1))
+    with pytest.raises(RuntimeError, match="waited"):
+        dispatcher.dispatch(_message())
+    assert dispatcher.ecs.calls == [] and dispatcher.sqs.sent == []
+    assert _job(dispatcher)["scan_status"]["sast"] == "QUEUED"
 
 
 def test_the_worker_gets_its_time_box(dispatcher):

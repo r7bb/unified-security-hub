@@ -26,11 +26,23 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D12 Scanner implementation (corrected 2026-11-02).** Allen clarified that no scanner code is supplied by the course: the team builds the workers. B1 uses pinned Semgrep and Gitleaks with project-owned offline code rules and Gitleaks' bundled secret rules; B2 builds the ZAP worker. Reuse the existing C3 tool names and parsers. The earlier instruction to obtain course `sast/` and `pentest/` code was an incorrect assumption; D22 records the implementation choices.
 
-**D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Open:** proposed fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2.
+**D13 Private practice target.** The course brief says the vulnerable API (Juice Shop) must stay private to our VPC and never be exposed publicly. `validate_target_url` blocks every non public address unless `allow_private` is set, which is right for customer targets but also blocks a private Juice Shop. **Agreed by Rohit and Allen on 2026-11-22 (#22, merged).** The fix is a config allowlist of our own VPC CIDR that `validate_target_url` accepts, while link local and metadata addresses stay blocked, plus pentest worker egress limited to that CIDR during the demo. Tests come first, since `targets.py` is a hard rule file. Needs agreement from both of us because it touches B2. **Implementation (#22):** `parse_allowed_networks` accepts only networks inside RFC 1918 or IPv6 unique local ranges, refuses anything holding the metadata address, and fails at startup on a bad value; `validate_target_url` then accepts a private address only inside the allowlist, and never loopback, link local, multicast, unspecified, reserved or metadata addresses, nor IPv6 forms that wrap an IPv4 address. A private target must be given as an IP literal (a name could be re-resolved by the scanner), and numeric hosts must be plain dotted decimal; the stored URL is the canonical form. Terraform sets the allowlist to our private subnets for the API and the pentest task.
 
 **D14 Console.** The dashboard is a Next.js app in `dashboard/`, next to the API (one ECS task since D18, an EC2 instance before). The ALB sends `/api/*` and `/health` to port 8000, `/webhooks/*` to the webhook Lambda (D18), and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.
 
-Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: proposed by Rohit, open until Allen agrees** (task S5). A7 to A13 build them; Allen can still change any of them.
+Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: agreed by Rohit and Allen** (task S5, settled when Allen approves the S5 pull request). Either of us can still reopen one with a new decision.
+
+What has run on AWS so far (Learner Lab, 2026-11-11; details in the PROGRESS session log):
+
+| Decision | Evidence on AWS | Still open |
+|---|---|---|
+| D15 Network | A9: the real SAST image completed from the private subnet, through the ECR, Logs and S3 endpoints, with no internet route | Pentest on Juice Shop (D13, #22 to #25) |
+| D16 End states | A7: a crash, a hang past the time box and an image that cannot be pulled all ended FAILED with an alert published | Alert email delivery |
+| D17 One task per scan | A11: two deliveries of one message started one task | |
+| D18 API host independence | | The API service, ALB and webhook (A13, A12) |
+| D19 Terraform state | A10: the lock stopped a second plan; a fresh checkout planned no changes | |
+| D20 Polling | | The console against the live API (B4) |
+| D21 Tracing | `trace_job.sh` followed a real job across the dispatcher, worker and processor logs; tasks carry the `job_id` tag | Alarm email (A8) |
 
 **D15 Network.** We create our own VPC (10.20.0.0/16, two AZs) instead of using the default VPC.
 
@@ -47,7 +59,8 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
 * Workers time box themselves with `SCAN_TIMEOUT_SECONDS` (SAST 600, pentest 1800) and write an error envelope when it runs out.
 * A reaper Lambda covers every other failure by writing the missing report as an error envelope, only if none exists:
   * ECS `STOPPED` events for a task that left no report (crash, out of memory, failure to start, exit 0 without writing).
-  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, and jobs stuck in `FETCHING_SOURCE`. It scans the jobs table with a filter; no extra index at our size.
+  * A sweep every 5 minutes for scans past their time box plus 5 minutes (their task is stopped), scans stuck in `STARTING`, jobs stuck in `FETCHING_SOURCE`, and scans still `QUEUED` 75 minutes after the job was queued. It scans the jobs table with a filter; no extra index at our size.
+* A scan waiting for a slot is re-sent every 30 to 45 s, not on a growing delay. The dispatcher never claims a scan whose job was queued more than an hour ago, and the reaper fails it at 75 minutes on the same clock (`updated_at`), so the two never act on the same scan. Found on AWS on 2026-11-20: a delay of 30 s times the attempt number left free slots idle (60 launches in 30 minutes against a cap of 4), and nothing ended a scan whose message reached the dead letter queue.
 * The processor stays the one writer of outcomes, alerts and PR statuses, so every failure looks the same downstream.
 * Changes C1 (`SCAN_TIMEOUT_SECONDS`) and C4 (`STARTING`, `started_at`).
 
@@ -88,6 +101,17 @@ Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning a
 * One scan-wide deadline covers download, extraction and both tools; interrupts kill scanner process groups. Report writes preserve the first report using `IfNoneMatch="*"` and retry only conditional conflicts, bounded to three attempts.
 
 Sources: [Semgrep CLI](https://docs.semgrep.dev/cli-reference), [Gitleaks config and CLI](https://github.com/gitleaks/gitleaks/tree/v8.30.1), [Gitleaks release checksums](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1).
+
+**D23 B2 owned-target baseline (proposed for review).** D22 is reserved by B1 PR #23. B2 is stacked on D13 PR #22 and does not merge or mark that private-target policy as agreed. It adds a pinned ZAP 2.17.0 passive baseline over four fixed same-origin Juice Shop paths, with redirects disabled and no spider/browser/active attacks. This is bounded header/response coverage, not a full attack scan; B5 must measure actual detection.
+
+The owned target pairs pinned Juice Shop 20.3.0 on port 3001 with a fixed-backend verification facade on port 3000, on a private network without public exposure. The API still enforces registration/verification; before ZAP starts, the worker also validates the URL/allowlist and compares a live proof with `targets/juice-shop-verification.txt` in its artifact bucket. The facade reads that same public proof object, allowing proof updates without replacing the task and changing its registered IP. Local tests use a static fixture proof; deployment uses S3, reachable through the existing gateway endpoint. No new secrets, IAM roles or fixed-cost endpoints are required. Private ECS deployment is a Track A handoff; the new metered target service must be included in session teardown.
+
+Review of #24 (Rohit, with Claude Code) added two constraints:
+
+* **Juice Shop runs without a task role.** Every container in an ECS task can reach the task role's credentials at 169.254.170.2, and Juice Shop is built to be exploited (SSRF, XXE, file read). Sharing a task with the facade would hand LabRole to anyone who solves a challenge. Deploy two tasks: the facade with LabRole (it reads the proof from S3) and Juice Shop with no task role, its security group open on 3001 only to the facade. The facade's backend address must become configurable for this; Track A makes that change with the deployment.
+* **What the worker's ownership check means.** It confirms the host serves the current content of the one proof object, re-checked after the scan in case the task behind the IP changed. It does not tie the job to a target ID; that binding is the API's per target verification, and the worker is limited to port 3000 in our private subnets. Enough for one demo target; a per target proof key is the upgrade if more are added.
+
+Sources: [ZAP API](https://www.zaproxy.org/docs/api/), [silent mode](https://www.zaproxy.org/faq/what-calls-home-does-zap-make/), [Juice Shop release](https://github.com/juice-shop/juice-shop/releases/tag/v20.3.0).
 
 **D24 The artifacts bucket lives outside Terraform.** Learner Lab's service control policy denies `s3:GetBucketObjectLockConfiguration`, and the AWS provider's `aws_s3_bucket` resource reads it on every create and refresh, so the first apply failed (A2). The bucket is now made the same way as the state bucket (D19).
 

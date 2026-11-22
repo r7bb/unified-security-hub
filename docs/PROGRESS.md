@@ -229,6 +229,19 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 **Next for Rohit:** A2 with fresh Learner Lab credentials, then the documented smoke and fake-worker runs; review PR #4 after Allen fixes it.
 **Next for Allen:** fix PR #4's trusted client address and add regression tests, resolve its main conflicts, then B1; discuss D13 before completing the private-target worker integration.
 
+### 2026-10-31, Rohit (with Claude), D13 private target allowlist (draft for Allen)
+
+#### Done
+
+* Proposed D13 as a draft PR, tests first since `targets.py` is a hard rule file. `parse_allowed_networks` only accepts networks inside private ranges and refuses ones holding the metadata address; `validate_target_url(..., allowed_networks=...)` accepts a private address only inside the allowlist and never loopback, link local (metadata, ECS credentials), multicast or reserved addresses. 21 new target tests, including a hand built allowlist that tries to open metadata and loopback.
+* Security review fixes: numeric hosts in octal, hex or short form are refused and IP literals are stored canonically (a scanner could read `012.024.012.005` as a different host); a private target must be an IP literal, so DNS cannot be switched under the scanner; IPv6 forms wrapping an IPv4 address (NAT64, 6to4, compatible) are never targets and mapped ones are judged as the IPv4 inside; target verification returns a generic error so it cannot be used to map open ports. The API config test now runs in a subprocess.
+* The API reads `PENTEST_ALLOWED_NETWORKS` at startup (a bad value stops it) and uses it for registration and verification. Terraform sets it to the private subnet CIDRs for the API and the pentest task. The existing `allow_private` local switch is unchanged.
+
+**Not yet verified:** on AWS; needs Juice Shop (B2).
+
+**Next for Rohit:** wait for Allen's answer on D13.
+**Handoff for Allen:** please review the D13 draft. If you agree, `workers/pentest/entrypoint.py` should call `validate_target_url(TARGET_URL, allowed_networks=parse_allowed_networks(os.environ.get("PENTEST_ALLOWED_NETWORKS", "")))`; the task definition already passes the variable (C1). Until then a private target passes registration but the worker refuses it (fails closed). Register Juice Shop by its private IP address.
+
 ### 2026-10-31, Rohit (with Claude), S4 cost estimate
 
 #### Done

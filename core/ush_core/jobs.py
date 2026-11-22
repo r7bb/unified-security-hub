@@ -2,7 +2,7 @@
 
 Per scan: QUEUED, STARTING, RUNNING, then COMPLETED or FAILED. Terminal states never
 change. The reaper Lambda uses these rules to fail scans that crashed, never started,
-or ran past their time box; the processor uses them to finish a job.
+waited too long for a free slot, or ran past their time box; the processor uses them to finish a job.
 """
 
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ class Timeouts:
     grace: int  # extra seconds before the reaper stops a task that ignored its time box
     start: int  # seconds a scan may stay STARTING
     fetch: int  # seconds a job may stay FETCHING_SOURCE
+    queue: int  # seconds a scan may wait QUEUED for a free slot; longer than the dispatcher's own give-up time
 
 
 def job_outcome(scan_status: dict[str, str]) -> str | None:
@@ -53,7 +54,14 @@ def overdue(job: dict, now: datetime, limits: Timeouts) -> list[tuple[str, str, 
         return []
 
     found = []
+    # An AWAITING_UPLOAD job's scans are QUEUED but not on the queue yet. The reaper's own query skips those jobs too.
+    dispatched = job.get("status") in (QUEUED, RUNNING)
     for scan_type, state in job.get("scan_status", {}).items():
+        if state == QUEUED:
+            # updated_at is set when the job is queued; later writes only move it later, so this never fails early.
+            if dispatched and _age(job["updated_at"], now) > limits.queue:
+                found.append((scan_type, f"not started within {limits.queue} s of being queued", None))
+            continue
         started = job.get("started_at", {}).get(scan_type)
         if state not in IN_FLIGHT or not started:
             continue

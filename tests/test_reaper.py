@@ -14,6 +14,9 @@ BUCKET = "ush-artifacts"
 REPORT = f"reports/{JOB_ID}/sast.raw.json"
 ENV = {"CLUSTER": "ush_scans", "JOBS_TABLE": "ush_jobs", "BUCKET": BUCKET,
        "SAST_TIMEOUT_SECONDS": "600", "PENTEST_TIMEOUT_SECONDS": "1800"}
+DISPATCHER_ENV = {**ENV, "QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/123456789012/ush_scan_queue",
+                  "SUBNETS": "subnet-a", "SAST_TASK_DEF": "arn:sast", "PENTEST_TASK_DEF": "arn:pentest",
+                  "SAST_SG": "sg-sast", "PENTEST_SG": "sg-pentest"}
 
 
 class FakeEcs:
@@ -140,6 +143,22 @@ def test_sweep_reports_a_job_stuck_fetching_source(reaper):
     _put_job(reaper, status="FETCHING_SOURCE", scan_status={"sast": "QUEUED"}, updated_at=_ago(901))
     reaper.handler(SWEEP, None)
     assert "source download" in _written(reaper)["error"]
+
+
+def test_sweep_reports_a_scan_left_queued_past_the_queue_limit(reaper):
+    """A job whose message died in the dead letter queue must still end FAILED (D16)."""
+    _put_job(reaper, status="QUEUED", scan_status={"sast": "QUEUED"}, updated_at=_ago(reaper.LIMITS.queue + 1))
+    reaper.sweep()
+    assert "not started within" in _written(reaper)["error"]
+    assert reaper.ecs.stopped == []
+
+
+def test_the_reaper_waits_well_past_the_point_where_the_dispatcher_stops_claiming(reaper, monkeypatch):
+    """Same clock, two limits: the gap covers the dead letter queue's retries and a sweep's stale snapshot."""
+    dispatcher = load_lambda("dispatcher", DISPATCHER_ENV, monkeypatch)
+    sqs_retries = 2 * 180  # visibility timeout times the retries before the dead letter queue (messaging.tf)
+    sweep_interval = 300
+    assert reaper.LIMITS.queue >= dispatcher.MAX_QUEUE_SECONDS + sqs_retries + sweep_interval
 
 
 def test_sweep_ignores_finished_jobs(reaper):

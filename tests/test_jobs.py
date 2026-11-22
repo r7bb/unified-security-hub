@@ -7,7 +7,7 @@ import pytest
 from ush_core.jobs import Timeouts, job_outcome, overdue, stop_reason
 
 NOW = datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc)
-LIMITS = Timeouts(scan={"sast": 600, "pentest": 1800}, grace=300, start=600, fetch=900)
+LIMITS = Timeouts(scan={"sast": 600, "pentest": 1800}, grace=300, start=600, fetch=900, queue=4500)
 
 
 def ago(seconds: int) -> str:
@@ -76,8 +76,22 @@ def test_a_job_stuck_fetching_source_is_overdue():
     assert overdue(job, NOW, LIMITS) == [("sast", "source download did not finish within 900 s", None)]
 
 
-def test_finished_and_queued_scans_are_never_overdue():
+def test_finished_scans_and_recently_queued_scans_are_not_overdue():
     job = _job(scan_status={"sast": "COMPLETED", "pentest": "QUEUED"}, started_at={"sast": ago(9999)})
+    assert overdue(job, NOW, LIMITS) == []
+
+
+@pytest.mark.parametrize("status", ["QUEUED", "RUNNING"])
+def test_a_scan_queued_longer_than_the_queue_limit_is_overdue(status):
+    """Found on AWS: a scan whose message died in the dead letter queue stayed QUEUED forever (D16)."""
+    job = _job(status=status, scan_status={"sast": "COMPLETED", "pentest": "QUEUED"}, updated_at=ago(4501))
+    assert overdue(job, NOW, LIMITS) == [("pentest", "not started within 4500 s of being queued", None)]
+
+
+@pytest.mark.parametrize("status", ["AWAITING_UPLOAD", "COMPLETED", "FAILED"])
+def test_a_job_that_is_not_waiting_for_a_slot_is_never_queue_overdue(status):
+    # AWAITING_UPLOAD scans are QUEUED in scan_status but have not been sent to the dispatcher yet.
+    job = _job(status=status, scan_status={"sast": "QUEUED"}, updated_at=ago(99999))
     assert overdue(job, NOW, LIMITS) == []
 
 

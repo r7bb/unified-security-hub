@@ -108,6 +108,48 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Handoff for Allen:** add the `VOLUME ["/scratch"]` line to the pentest Dockerfile on #24 (merge main in first), then B3's pentest half with `scripts/push_images.sh pentest`.
 
+### 2026-11-19, Rohit (with Claude), lab restart
+
+#### Done
+
+* After the lab restart the stack was intact, but the SQS event source mapping for the dispatcher was `Disabled` (`USER_INITIATED`), so no scan would start. A plain apply re-enabled it and applied #27's upload origins (`POST` from `http://localhost:3000` only until the ALB exists). Runbook has a new "After a lab restart" section.
+* `make smoke` passed, and a real SAST scan with the `/scratch` volume image completed in 53 s with one task.
+
+**Not yet verified:** A13, A5, A8, A12 and A6, which need the API on.
+
+**Next for Rohit:** apply with `-var enable_api=true`, then the A13 checks.
+
+### 2026-11-19, Rohit (with Claude), S5 design status and PR reviews
+
+#### Done
+
+* S5: D15 to D21 marked agreed in DECISIONS, with what has already run on AWS for each and what is still open. S5's check is Allen approving this pull request.
+* Reviewed and approved #28 (B1 `/scratch` volume). It conflicts with main only in this file; Allen merges main in.
+* #24's new `VOLUME` commit reviewed; approval stands.
+* #22 (D13) out of draft with main merged in (266 passed); #25 brought up to date with #24 (296 passed). Both wait on Allen's review.
+* `main` was rewritten on GitHub to drop the AI co-author trailers. Every commit's tree is unchanged, so no content was lost; new commits leave the trailer out.
+
+**Not yet verified:** nothing new on AWS; the lab is stopped.
+
+**Next for Rohit:** next lab session: A13 apply (`enable_api = true`), then A13, A5 and A8 checks; push the SAST image after #28 merges (B3).
+
+**Handoff for Allen:** approve this PR if you agree with D15 to D21; merge main into #28; review #22, then #25.
+
+### 2026-11-20, Rohit (with Claude), queued scans always end (D16)
+
+#### Done
+
+* Found during the A8 load test on AWS: with 55 scans waiting, the dispatcher re-sent each one after 30 s times its attempt number, so when a slot freed up every message was still delayed. It launched 60 scans in 30 minutes against a cap of 4, about half the possible rate. After 20 deferrals a message would go to the dead letter queue, and the reaper never looked at `QUEUED` scans, so that job would have stayed `QUEUED` forever (D16).
+* Dispatcher: a waiting scan is re-sent after 30 s plus up to 15 s of jitter. It never claims a scan whose job was queued more than an hour ago (the job's `updated_at`, the reaper's clock), instead of giving up after 20 tries.
+* Reaper: a scan of a `QUEUED` or `RUNNING` job that is still `QUEUED` 75 minutes after the job was queued gets an error report, and the processor fails it. `AWAITING_UPLOAD` jobs are left alone.
+* Regression tests for both. `core/ush_core/jobs.py` changed, so both of us review.
+
+**Not yet verified:** on AWS. After merge, `make build` and apply, then a burst larger than the cap should drain at close to 4 scans a minute.
+
+**Next for Rohit:** apply after merge and rerun `make load`.
+
+**Handoff for Allen:** review, since `core/` is shared. No contract changes.
+
 ### 2026-11-19, Allen (with Claude), B1 scratch volume fix
 
 #### Done

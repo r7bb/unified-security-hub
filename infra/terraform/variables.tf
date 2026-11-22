@@ -30,17 +30,18 @@ variable "enable_api" {
   default     = false
 }
 
-# One Fargate task with the API and console containers (D18). 0.5 vCPU and 1 GB plus the task's public
-# IPv4 address is about 21.50 USD a month while running (a t3.small with its IPv4 was about 15 USD);
-# keep desired_count at 1 except for a demo. Raise memory to 2048 if the console runs out.
+# One Fargate task with the API and console containers (D18). 1 vCPU and 2 GB plus the task's public
+# IPv4 address is about 39.75 USD a month while running (a t3.small with its IPv4 was about 15 USD);
+# keep desired_count at 1 except for a demo. 1 vCPU for A8's burst of 20 scan starts: p95 474 to 521 ms,
+# from 1 to 1.5 s on 0.5 vCPU; the 300 ms target is still open (D25). Fargate needs at least 2 GB with 1 vCPU.
 variable "service_cpu" {
   type    = number
-  default = 512
+  default = 1024
 }
 
 variable "service_memory" {
   type    = number
-  default = 1024
+  default = 2048
 }
 
 variable "service_desired_count" {
@@ -124,5 +125,16 @@ variable "enable_juice_shop" {
     # It lives in the private subnets and pulls through the endpoints, which only exist with private workers.
     condition     = !var.enable_juice_shop || var.enable_private_workers
     error_message = "enable_juice_shop needs enable_private_workers = true."
+  }
+}
+
+# Extra browser origins allowed to upload to the artifacts bucket, besides the console behind the ALB.
+# Local compose (deploy/compose) serves the console here and uploads to the real bucket.
+variable "upload_origins" {
+  type    = list(string)
+  default = ["http://localhost:3000"]
+  validation {
+    condition     = alltrue([for o in var.upload_origins : can(regex("^https?://[^/*]+$", o))])
+    error_message = "Each upload origin is a scheme and host, with no path and no wildcard."
   }
 }

@@ -47,12 +47,12 @@ Measure these during rehearsal and fill in the last column. Quote only numbers w
 
 | Metric | Target | How we measure it | Measured |
 |---|---|---|---|
-| Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | |
+| Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s) |
 | PR opened to posted SAST status | 5 min or less | GitHub PR timeline | |
-| Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | |
-| API p95 during a burst of 20 scans | 300 ms or less | `make load` | |
+| Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | 60 of 60 over three runs, none lost (November 19) |
+| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s before #31, about 1 to 1.2 s for start after it; create about 290 ms |
 | Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | |
-| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | |
+| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11) |
 | Finished scan to alert email | 1 min or less | job `updated_at` to the email time | |
 
 ## If something goes wrong live

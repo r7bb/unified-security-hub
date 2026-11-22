@@ -154,7 +154,7 @@ resource "aws_ecs_task_definition" "juice_proof" {
     portMappings           = [{ containerPort = 3000 }]
     environment = [for k, v in {
       AWS_REGION              = var.region
-      JUICE_SHOP_PROOF_BUCKET = aws_s3_bucket.artifacts.bucket
+      JUICE_SHOP_PROOF_BUCKET = data.aws_s3_bucket.artifacts.bucket
       JUICE_SHOP_PROOF_KEY    = "targets/juice-shop-verification.txt"
       JUICE_SHOP_BACKEND      = "juice-shop.ush.internal:3001"
     } : { name = k, value = v }]

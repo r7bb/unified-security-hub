@@ -198,7 +198,7 @@ Today it's nowhere shared. There's no backend block, so `terraform.tfstate` sits
 
 * **Where:** an S3 bucket `ush-tfstate-{account_id}`, versioned, encrypted, with public access blocked.
 * **Locking:** S3 native locking (`use_lockfile = true`). Terraform has deprecated the DynamoDB lock table.
-* **Lifecycle:** the bucket is created once by `scripts/bootstrap_state.sh`, outside the main stack, so `make destroy` never deletes it.
+* **Lifecycle:** the bucket is created once by `scripts/bootstrap_state.sh`, outside the main stack, so `make destroy` never deletes it. The same script creates the artifacts bucket (D24).
 * **Configuration:** the backend block is partial. `make init` fills in the bucket from the current account ID.
 * **Accounts:** each Learner Lab account is a separate AWS account. The shared demo stack and its state live in Rohit's account. Allen can deploy his own copy into his account, with its own bucket and state.
 * **CI** has no AWS credentials (Learner Lab credentials expire every few hours), so it keeps running `init -backend=false` and `validate`.

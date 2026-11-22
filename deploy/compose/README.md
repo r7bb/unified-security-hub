@@ -15,3 +15,9 @@ The console listens on 127.0.0.1:3000. FastAPI listens on 127.0.0.1:8000. The co
 the API at `http://api:8000` and adds `X-API-Key`. The browser never sees that key.
 
 Sign in at <http://localhost:3000/login> with `DASHBOARD_PASSWORD`.
+
+The browser uploads source zips straight to the artifacts bucket. The bucket
+accepts those uploads only from the console behind the ALB and from the origins
+in the Terraform variable `upload_origins`, which defaults to
+`http://localhost:3000`. If you open the console at another address, add it
+there and apply.

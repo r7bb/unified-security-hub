@@ -116,6 +116,18 @@ variable "pentest_target_ports" {
   default     = [3000]
 }
 
+variable "enable_juice_shop" {
+  description = "Run our private Juice Shop practice target (D23): two small Fargate tasks, about 0.04 USD an hour."
+  type        = bool
+  default     = false
+
+  validation {
+    # It lives in the private subnets and pulls through the endpoints, which only exist with private workers.
+    condition     = !var.enable_juice_shop || var.enable_private_workers
+    error_message = "enable_juice_shop needs enable_private_workers = true."
+  }
+}
+
 # Extra browser origins allowed to upload to the artifacts bucket, besides the console behind the ALB.
 # Local compose (deploy/compose) serves the console here and uploads to the real bucket.
 variable "upload_origins" {

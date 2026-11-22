@@ -14,7 +14,9 @@ dockerfile_for() {
     api) echo services/api/Dockerfile ;;
     web) echo dashboard/Dockerfile ;;
     fake) echo workers/fake/Dockerfile ;;
-    *) echo "unknown image '$1', use sast, pentest, api, web or fake" >&2; return 1 ;;
+    juice) echo workers/juice_shop/Dockerfile ;;
+    juice-proof) echo workers/juice_shop/proxy.Dockerfile ;;
+    *) echo "unknown image '$1', use sast, pentest, api, web, fake, juice or juice-proof" >&2; return 1 ;;
   esac
 }
 

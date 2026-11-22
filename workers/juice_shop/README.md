@@ -37,7 +37,8 @@ host publication (D23):
   the Juice Shop task instead of `127.0.0.1:3001`; that small change ships with
   the deployment.
 
-Image push, Terraform and service deployment remain Track A work.
+`infra/terraform/juice_shop.tf` builds exactly this behind `enable_juice_shop = true` (which needs
+`enable_private_workers = true`); push the images with `scripts/push_images.sh juice juice-proof`.
 
 For deployment, configure the facade with `JUICE_SHOP_PROOF_BUCKET` equal to the
 existing artifacts bucket and `JUICE_SHOP_PROOF_KEY` equal to

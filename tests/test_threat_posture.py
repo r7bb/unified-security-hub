@@ -132,3 +132,40 @@ def test_each_checked_terraform_block_appears_exactly_once():
                          (TF / "ecs.tf", 'resource "aws_ecs_task_definition" "worker"'),
                          (TF / "ecs.tf", "worker_defs = {")]:
         assert path.read_text().count(header) == 1, header
+
+
+def test_t6_juice_shop_runs_without_a_task_role():
+    # D23: Juice Shop is exploitable by design, so nothing in its task may fetch AWS credentials.
+    juice = block(TF / "juice_shop.tf", 'resource "aws_ecs_task_definition" "juice_shop"')
+    assert "task_role_arn" not in juice.replace("# No task_role_arn", "")
+    facade = block(TF / "juice_shop.tf", 'resource "aws_ecs_task_definition" "juice_proof"')
+    assert setting(facade, "task_role_arn") == "local.lab_role_arn"
+
+
+def test_t6_juice_shop_accepts_traffic_from_the_facade_only():
+    text = (TF / "juice_shop.tf").read_text()
+    rules = re.findall(r'resource "aws_vpc_security_group_ingress_rule" "(\w+)"', text)
+    juice_rules = [r for r in rules if "aws_security_group.juice_shop[0].id" in
+                   block(TF / "juice_shop.tf", f'resource "aws_vpc_security_group_ingress_rule" "{r}"')
+                   .split("referenced_security_group_id")[0]]
+    assert juice_rules == ["juice_shop_from_facade"]
+    body = block(TF / "juice_shop.tf", 'resource "aws_vpc_security_group_ingress_rule" "juice_shop_from_facade"')
+    assert setting(body, "referenced_security_group_id") == "aws_security_group.juice_proof[0].id"
+    assert setting(body, "from_port") == setting(body, "to_port") == "3001"
+
+
+def test_t6_juice_shop_can_only_reach_the_endpoints_and_has_no_public_address():
+    text = (TF / "juice_shop.tf").read_text()
+    # Only these two egress rules may name Juice Shop's group, and no rule anywhere opens a CIDR range.
+    egress = re.findall(r'resource "aws_vpc_security_group_egress_rule" "(\w+)"', text)
+    on_juice = [r for r in egress
+                if "aws_security_group.juice_shop[0].id" in block(TF / "juice_shop.tf",
+                                                                  f'resource "aws_vpc_security_group_egress_rule" "{r}"')]
+    assert sorted(on_juice) == ["facade_to_juice_shop", "target_endpoints", "target_s3"]
+    assert "cidr_ipv4" not in text and "cidr_blocks" not in text
+    for sg in ("juice_shop", "juice_proof"):
+        body = block(TF / "juice_shop.tf", f'resource "aws_security_group" "{sg}"')
+        assert "ingress" not in body and "egress" not in body
+    assert text.count("assign_public_ip = false") == 2 and "assign_public_ip = true" not in text
+    others = [p.name for p in TF.glob("*.tf") if p.name != "juice_shop.tf" and "juice_shop[0]" in p.read_text()]
+    assert others == []

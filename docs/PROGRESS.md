@@ -85,14 +85,14 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 #### Done
 
-* Reviewed all open PRs. Merged #33 (B3 SAST on AWS) and #22 (D13, agreed: the allowlist in `core/ush_core/targets.py` is strict and #24's worker uses it). Approved #29 (D15 to D21 agreed), #30 and #32; those three conflict with main in this file and wait for Rohit to merge main in.
+* Reviewed all open PRs. Merged #33 (B3 SAST on AWS) and #22 (D13, agreed: the allowlist in `core/ush_core/targets.py` is strict and #24's worker uses it). Approved #29 (D15 to D21 agreed), #30 and #32; they conflicted with main in this file, so main was merged into each of their branches (both log entries kept) and all three are merged.
 * Held #31 (stale duplicate `### Done` block in its session log; the asynchronous start proposal is still open for Allen) and asked for changes on #25 (`aws_s3_bucket.artifacts` no longer exists after #26; use `data.aws_s3_bucket.artifacts`).
 * Merged main into this branch (#22, #26, #27, #28, #33). Conflicts kept both sides in `.env.example`, `workers/pentest/Dockerfile` (this branch's version, which has the `VOLUME` line), `docs/DECISIONS.md` and this file. D13 is now marked agreed.
 
 **Not yet verified:** B2 and B3 on AWS (the pentest image and the Juice Shop target have not run there).
 
 **Next for Allen:** answer Rohit's asynchronous start proposal on #31; then B3's pentest half once #25 lands.
-**Next for Rohit:** merge main into #29, #30 and #32 (this file conflicts) and fix #31 and #25 as commented.
+**Next for Rohit:** fix #31 and #25 as commented.
 
 ### 2026-11-20, Rohit (with Claude), B3 SAST image on AWS
 

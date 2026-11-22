@@ -30,7 +30,19 @@ Short record of choices and open questions. Add new ones at the bottom with the 
 
 **D14 Console.** The dashboard is a Next.js app in `dashboard/`, next to the API (one ECS task since D18, an EC2 instance before). The ALB sends `/api/*` and `/health` to port 8000, `/webhooks/*` to the webhook Lambda (D18), and every other path to port 3000. The browser holds an httpOnly session cookie. The Next server adds `X-API-Key` when it calls FastAPI. DynamoDB stays the system of record. Local UI uses `deploy/compose/compose.yaml`.
 
-Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: proposed by Rohit, open until Allen agrees** (task S5). A7 to A13 build them; Allen can still change any of them.
+Decisions D15 to D21 come from the professor's review on 2026-10-24. Reasoning and the diagram are in [ARCHITECTURE.md](ARCHITECTURE.md). **Status: agreed by Rohit and Allen** (task S5, settled when Allen approves the S5 pull request). Either of us can still reopen one with a new decision.
+
+What has run on AWS so far (Learner Lab, 2026-11-11; details in the PROGRESS session log):
+
+| Decision | Evidence on AWS | Still open |
+|---|---|---|
+| D15 Network | A9: the real SAST image completed from the private subnet, through the ECR, Logs and S3 endpoints, with no internet route | Pentest on Juice Shop (D13, #22 to #25) |
+| D16 End states | A7: a crash, a hang past the time box and an image that cannot be pulled all ended FAILED with an alert published | Alert email delivery |
+| D17 One task per scan | A11: two deliveries of one message started one task | |
+| D18 API host independence | | The API service, ALB and webhook (A13, A12) |
+| D19 Terraform state | A10: the lock stopped a second plan; a fresh checkout planned no changes | |
+| D20 Polling | | The console against the live API (B4) |
+| D21 Tracing | `trace_job.sh` followed a real job across the dispatcher, worker and processor logs; tasks carry the `job_id` tag | Alarm email (A8) |
 
 **D15 Network.** We create our own VPC (10.20.0.0/16, two AZs) instead of using the default VPC.
 

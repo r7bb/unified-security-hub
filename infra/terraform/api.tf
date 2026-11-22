@@ -129,7 +129,7 @@ resource "aws_ecs_task_definition" "web" {
       portMappings = [{ containerPort = 8000 }]
       environment = [for k, v in {
         AWS_REGION     = var.region
-        BUCKET         = aws_s3_bucket.artifacts.bucket
+        BUCKET         = data.aws_s3_bucket.artifacts.bucket
         QUEUE_URL      = aws_sqs_queue.scans.url
         JOBS_TABLE     = aws_dynamodb_table.jobs.name
         TARGETS_TABLE  = aws_dynamodb_table.targets.name

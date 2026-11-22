@@ -9,11 +9,13 @@ before the session ends.
 ## Before apply
 
 1. Start the Learner Lab and confirm `aws sts get-caller-identity`.
-2. The first time in this AWS account, run `make state`. It creates the
-   Terraform state bucket `ush-tfstate-<account id>` (versioned, encrypted,
-   public access blocked) outside the main stack, so `make destroy` keeps it.
-   Running it again is harmless. Every `make plan`, `apply` and `destroy` runs
-   `make init` first, which points Terraform at that bucket. Locking uses an S3
+2. `make state` creates two buckets outside the main stack, so `make destroy`
+   keeps them: the Terraform state bucket `ush-tfstate-<account id>` and the
+   artifacts bucket `ush-artifacts-<account id>` (D24; Learner Lab blocks the
+   call Terraform's bucket resource needs). Both are versioned, encrypted and
+   block public access. Running it again is harmless, and every `make plan`,
+   `apply` and `destroy` runs it through `make init`, which then points
+   Terraform at the state bucket. Locking uses an S3
    lock file, so two people running `plan` at once wait for each other.
 3. Copy `infra/terraform/terraform.tfvars.example` to
    `infra/terraform/terraform.tfvars`. That file is gitignored.
@@ -58,6 +60,10 @@ on for the session that needs it and `make destroy` afterwards. The S3 gateway
 endpoint is free and always present. If Learner Lab refuses to create an
 interface endpoint, set the flag back to false; everything else still works.
 
+The first scan after the endpoints come up pulls its image slowly (111 s on
+November 11, against 14 s for the next one). Run one warm-up scan before a
+demo.
+
 To check it: in the VPC console the `ush_private` route table has no
 `0.0.0.0/0` route, and a SAST scan with the flag on still completes (its image
 pull, logs and report all go through the endpoints). The S3 endpoint only
@@ -88,13 +94,25 @@ The jobs land in a `load/...` project. The key comes from `USH_API_KEY` or SSM.
 scripts/push_images.sh fake        # the fake worker becomes ush/sast:latest
 ```
 
-Then start a SAST scan (dashboard, or the API with curl) and watch it with
-`scripts/trace_job.sh <job id>`: it should go `QUEUED`, `RUNNING`, `COMPLETED`
-within a minute of submitting (A4). For A7, push `FAKE_MODE=crash` and then
-`FAKE_MODE=hang` builds and confirm each scan ends `FAILED` with an alert email;
-for the image that cannot be pulled, set `image_tag` to a tag that does not
-exist and apply. Finish with `scripts/push_images.sh sast` to put the real
-scanner back.
+Then queue a SAST scan. Without the API, `scripts/enqueue_scan.py` does what
+the API does (job item, source zip, queue message) and prints each state change
+with the seconds since submit. It should go `QUEUED`, `RUNNING`, `COMPLETED`
+within a minute (A4). `scripts/trace_job.sh <job id>` shows the tasks, S3
+objects and log lines for any job.
+
+```bash
+python scripts/enqueue_scan.py                          # A4: expects COMPLETED
+python scripts/enqueue_scan.py --deliveries 2           # A11: one task for two deliveries
+python scripts/enqueue_scan.py --expect FAILED          # A7 crash, hang and pull checks
+```
+
+For A7, push `FAKE_MODE=crash` and then `FAKE_MODE=hang` builds and confirm
+each scan ends `FAILED` with an alert. The hang check waits for the time box
+plus the reaper's 5 minute sweep; apply with
+`-var 'scan_timeout_seconds={sast=60,pentest=1800}'` to shorten it, and apply
+again without it afterwards. For the image that cannot be pulled, apply with
+`-var image_tag=does-not-exist`. Finish with `scripts/push_images.sh sast` to put
+the real scanner back.
 
 ## Smoke test the processor (A3)
 
@@ -128,7 +146,10 @@ last 14 days.
 make destroy
 ```
 
-The state bucket survives `make destroy` on purpose. Each Learner Lab account
+The state and artifacts buckets survive `make destroy` on purpose (D19, D24).
+The artifacts bucket keeps its objects, including uploaded source zips. Empty it
+(the S3 console's **Empty** deletes old versions too) when you no longer need
+the scan history. Each Learner Lab account
 is its own AWS account, so each of us has a separate bucket and a separate
 stack; the shared demo stack lives in Rohit's account (D19). A lab reset deletes
 the bucket along with everything else, which is fine because the stack is gone

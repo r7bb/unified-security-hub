@@ -33,7 +33,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 2. Set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
 3. A5: the curl walkthrough (create scan, upload, start, poll) while the API is on in step 1.
 4. A12 and A6: a test repository under `r7bb` with the webhook, and a GitHub token in SSM.
-5. A8: `make load` with the API on, and one alarm email.
+5. A8: `make load` fails the 300 ms burst target on 1 vCPU (474 and 521 ms, no lost scans); waiting on Allen's answer to the asynchronous start proposal. Also one alarm email.
 6. Merge order once Allen approves: #26, then #27, and #22, then #24, then #25 (Juice Shop; A9 works, so it can deploy with the flag on).
 
 **Allen:**
@@ -52,7 +52,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [x] **A2 First deploy, pipeline only** (`enable_api = false`). *Check: bucket, three tables, queue plus DLQ, SNS, ECR repos, ECS cluster, both Lambdas exist in Learner Lab.*
 * [x] **A3 Processor smoke test.** Write `scripts/smoke_processor.py`: create a job item, upload a canned `sast.raw.json` envelope (reuse the Semgrep sample from `tests/test_normalize.py`), then assert findings rows, the SARIF file and job `COMPLETED`. Run it twice: second run must show zero NEW. *Check: script passes against real AWS.*
 * [x] **A4 Fake worker end to end.** A tiny image `workers/fake/` that writes a canned envelope to `REPORT_KEY`. Push as `ush/sast:latest`, enqueue a job, watch dispatcher to Fargate to processor. *Check: job goes QUEUED, RUNNING, COMPLETED in under 60 s from submit to running container.*
-* [ ] **A5 API live** (`enable_api = true`). Becomes part of A13 if D18 is agreed. Push the API image, hit `/health` through the ALB, run the dashboard flow with curl: create scan, presigned upload, start, poll. *Check: curl walkthrough recorded in this log.*
+* [x] **A5 API live** (`enable_api = true`). Becomes part of A13 if D18 is agreed. Push the API image, hit `/health` through the ALB, run the dashboard flow with curl: create scan, presigned upload, start, poll. *Check: curl walkthrough recorded in this log.*
 * [ ] **A6 GitHub PR gate.** Test repo under `r7bb`, webhook to `/webhooks/github`, token in SSM. *Check: a PR adding a seeded SQL injection gets a failing `ush/sast` status and a summary comment; a clean PR passes.*
 * [x] **A7 Reaper** (D7, D16). New `services/reaper/` Lambda on ECS `STOPPED` events and a 5 minute sweep. A task that stops without a report, a scan past its time box, a scan stuck in `STARTING` or a job stuck in `FETCHING_SOURCE` gets an error report (written only if none exists), and the processor fails the scan. Terminal states never change and late reports are ignored. *Check: a worker that exits 1 without a report, a worker that sleeps past its time box, and an image that cannot be pulled all end the job as FAILED with an alert.*
 * [ ] **A8 Monitoring, tracing and load** (D21). Job ID in every log line, a `job_id` tag on tasks, `scripts/trace_job.sh`. Alarms on DLQ, queue age, Lambda errors, reaper failures, stuck scans, ALB 5xx. Burst of 20 scans. *Check: API p95 at most 300 ms, no lost jobs, alert email within 1 min.*
@@ -60,7 +60,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [x] **A10 Terraform remote state** (D19). `scripts/bootstrap_state.sh` creates `ush-tfstate-{account_id}` (versioned, encrypted, public access blocked). Partial `backend "s3"` with `use_lockfile = true`; `make init` passes the bucket. Runbook updated. Do this before A2. *Check: `make plan` from a fresh clone sees the same state, and a second concurrent `plan` waits on the lock.*
 * [x] **A11 One task per scan** (D17). Dispatcher claims each scan with a conditional update from `QUEUED` to `STARTING` before `RunTask`, passes `clientToken = "{job_id}:{scan_type}"`, and the event source mapping gets `maximum_concurrency = 2`. Unit tests with a fake table and fake ECS. *Check: two deliveries of the same message start one task; a crash between `RunTask` and the update does not start a second.*
 * [ ] **A12 Webhook Lambda** (D18). ALB sends `/webhooks/*` to a Lambda that checks the HMAC, downloads the PR zip to S3 under a size limit, and enqueues. The API no longer handles webhooks. *Check: with the API service stopped, a PR still gets its `ush/sast` status.*
-* [ ] **A13 API and console on ECS** (D18). One Fargate service with the API (8000) and console (3000) containers in the public subnets, security group open to the ALB only, replacing the EC2 instance and its user data. *Check: stopping the task brings a new one up and `/health` recovers without manual steps.*
+* [x] **A13 API and console on ECS** (D18). One Fargate service with the API (8000) and console (3000) containers in the public subnets, security group open to the ALB only, replacing the EC2 instance and its user data. *Check: stopping the task brings a new one up and `/health` recovers without manual steps.*
 
 ## Track B, Allen
 
@@ -76,7 +76,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
 * [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
-* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 49 USD a month if left running, about 0.06 USD per session hour.
+* [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 67 USD a month if left running, about 0.085 USD per session hour with the API on (D25).
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
@@ -149,6 +149,52 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 **Next for Rohit:** apply after merge and rerun `make load`.
 
 **Handoff for Allen:** review, since `core/` is shared. No contract changes.
+
+### 2026-11-20, Rohit (with Claude), A8 API size (D25) and load test on 1 vCPU
+
+#### Done
+
+* **Fixed hourly cost added, approved by Rohit:** the API service default goes from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB (D25). About 0.025 USD an hour more while `enable_api` is on, nothing while it is off. Session rate with the API on is about 0.085 USD an hour; left running all month about 67 USD. COST.md, the runbook and S4 updated.
+* **A8 `make load` on 1 vCPU,** two runs of 20 scans each against the ALB, with the real SAST image:
+
+| | Run 1 | Run 2 | Target |
+|---|---|---|---|
+| Burst p95 (20 creates and 20 starts) | 474 ms | 521 ms | 300 ms |
+| Poll p95 (reported only) | 133 ms | 127 ms | |
+| Scans | 20 COMPLETED, none lost | 20 COMPLETED, none lost | 95 percent, none lost |
+
+* 1 vCPU roughly halves the burst latency (start alone was 1 to 1.2 s on 0.5 vCPU) but does not meet 300 ms. The pipeline side of A8 passes: 40 of 40 scans completed and none were lost. D25 and COST.md say so.
+
+**Not yet verified:** A8's latency target (failed on 1 vCPU), so A8 stays unticked. Alert email still unverified (no `alert_email`). The API service and ALB are on until an apply without `enable_api`.
+
+**Next for Rohit:** if Allen agrees to the asynchronous start below, build it as its own A8 change, rerun `make load`, and then decide whether the API can go back to 0.5 vCPU.
+
+**Handoff for Allen: proposal for an asynchronous start (needs your agreement, API contract change).** Today `POST /api/scans/{id}/start` downloads the whole zip and runs `validate_zip` before it queues the job, so 20 starts at once queue on the API's CPU. The SAST worker already downloads the zip again and rejects an unsafe archive with `safe_extract_or_clean`, which ends the scan FAILED with "Source archive failed safety validation". The proposal:
+
+* start keeps its 404 (unknown job), 409 (not `AWAITING_UPLOAD`) and 400 for a missing upload, using one `head_object` instead of a download;
+* it then queues the job and returns 200 with `QUEUED`, without downloading or validating the zip;
+* a hostile or invalid zip no longer gets a 400 from start. The job goes QUEUED, then FAILED, with the worker's error in `errors.sast`, which the job page already polls (D20);
+* the safety check is unchanged in strength: no submitted code is extracted anywhere except the worker's `/scratch`, and `safe_zip.py` stays as strict.
+
+What changes for the console: the upload form can no longer show "rejected archive" straight away; the job page shows the failure a few seconds later. `docs/CONTRACTS.md` C6 and the start tests would change in the same PR. Tell us whether the console can live with that, or whether you'd rather keep the synchronous check and accept the latency.
+
+### 2026-11-19, Rohit (with Claude), A13, A5 and A8 on AWS
+
+#### Done
+
+* **A13:** with `enable_api = true` (applied by Rohit), through the ALB: `/health` 200 in 83 ms, `/` redirects to `/login`, `/login` and `/healthz` 200, `/api` without the key 401. Stopping the task: `/health` returned 503 after 33 s, ECS started a replacement at 30 s, and `/health` was 200 again at 64 s with no manual step.
+* **A5:** curl walkthrough: create 201 (0.11 s), presigned upload to S3 204, start 200 (0.25 s), then QUEUED, RUNNING, COMPLETED with 1 NEW finding.
+* **Upload origins (#27):** an S3 preflight for `POST` from the console's origin and from `http://localhost:3000` returns 200; from any other origin 403; `GET` 403.
+* **A8 load test, three runs:** 60 of 60 scans COMPLETED, none lost; polling p95 128 to 136 ms. The burst p95 was 1.5 s, against a 300 ms target. The ALB's own `TargetResponseTime` agrees (p95 1.2 to 1.4 s in the burst minutes, about 6 ms otherwise), so the time is spent in the API, not on the network.
+* **Diagnosis:** timed apart, 20 creates had p95 399 ms but 20 starts 1.6 s. Start made a HEAD, then `download_file` with its transfer thread pool. Locally that is about 20 ms of CPU per start, and on the task's half vCPU 20 of them queue behind each other. The per-minute CPU metric (3 percent) hides a 1.5 s spike.
+* **Change in this PR:** start downloads the zip with one streamed `get_object` and no HEAD. Measured on AWS with this image: start p95 0.98 and 1.23 s on two warm bursts (from 1.63 s), create p95 about 290 ms. It also fixes a bug: any S3 error at start (access denied, throttling) used to be reported as "source.zip has not been uploaded yet"; now only a missing object is a 400. New tests cover start.
+* **Dispatcher cap is soft:** with SQS `maximum_concurrency = 2`, two dispatcher invocations can both see 3 running tasks and both launch, so 5 scans ran at once against a cap of 4. Deferred scans wait 30 s times the attempt number, so the last ones in a burst can sit a few minutes after capacity frees up.
+
+**Not yet verified:** A8's latency target is not met. Two ways to meet it: 1 vCPU and 2 GB for the API service (about 0.025 USD an hour more while it is on; needs Rohit's yes), or a start that returns at once and leaves the zip check to the worker, which already repeats it (an API contract change; needs Allen). Alert email still unverified (no `alert_email`). `ush/api:latest` in ECR is this branch's build until it merges.
+
+**Next for Rohit:** pick one of the two ways, then rerun `make load`.
+
+**Handoff for Allen:** the start endpoint's responses are unchanged (200, 400 for a missing or rejected zip, 404, 409); a storage outage is now a 500 instead of a misleading 400.
 
 ### 2026-11-19, Allen (with Claude), B1 scratch volume fix
 

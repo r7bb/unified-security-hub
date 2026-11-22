@@ -1,6 +1,7 @@
 """Thin AWS data access layer. Keep boto3 calls here, not in routes."""
 
 import json
+import shutil
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -71,20 +72,29 @@ def presigned_download(key: str) -> str:
                                       ExpiresIn=settings.link_ttl_seconds)
 
 
+class SourceMissing(Exception):
+    """No object at this key: the upload never happened or has expired."""
+
+
+# get_object streams the zip in one request. download_file adds a HEAD and a transfer thread pool per call, which
+# costs about 2.5 times the CPU and made a burst of starts wait on the API task's half vCPU (A8).
+COPY_CHUNK_BYTES = 1024 * 1024
+
+
 def download_to(key: str, path: str) -> None:
-    _s3.download_file(settings.bucket, key, path)
+    """Write the object at key to path. Raises SourceMissing only when the object does not exist."""
+    try:
+        body = _s3.get_object(Bucket=settings.bucket, Key=key)["Body"]
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+            raise SourceMissing(key) from exc
+        raise
+    with body, open(path, "wb") as out:
+        shutil.copyfileobj(body, out, COPY_CHUNK_BYTES)
 
 
 def upload_file(path: str, key: str) -> None:
     _s3.upload_file(path, settings.bucket, key, ExtraArgs={"ServerSideEncryption": "AES256"})
-
-
-def object_exists(key: str) -> bool:
-    try:
-        _s3.head_object(Bucket=settings.bucket, Key=key)
-        return True
-    except _s3.exceptions.ClientError:
-        return False
 
 
 def list_findings(project: str, branch: str, status: str | None = None) -> list[dict]:

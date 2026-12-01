@@ -68,7 +68,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
-* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
+* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.* SAST half measured 2026-12-01 (`benchmark/`): 12 of 21 seeds, 57 percent, target not met; 0 NEW on rescan. Juice Shop half open.
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
 
 ## Shared
@@ -80,6 +80,20 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-12-01, Rohit (with Claude), B5 SAST benchmark (crossover, approved by Rohit) and the alert email
+
+#### Done
+
+* **Alert email (A8):** `alert_email` set to Rohit's address, pipeline-only apply by Rohit, subscription confirmed. `scripts/enqueue_scan.py --project alert-check-m2` (job `6b43e0b5-0681-4793-97b3-8e51ecc5157f`): RUNNING at 4.1 s, COMPLETED at 22:38:16.8 UTC with 1 NEW and the gate failed; the processor published to SNS by 22:38:17 (run 367 ms); the email arrived at 22:38 UTC, the same minute, so at most 43 s against the 1 minute target. A forced CloudWatch alarm is not tested yet.
+* B5 is Allen's task; Rohit asked for the SAST half before Milestone 2. New `benchmark/seeded_app/` (21 seeded issues in Python, JavaScript, Java and a settings file), `benchmark/expected.json` (answer key), `benchmark/sast_benchmark.py` and `tests/test_benchmark.py` (9 tests, no Docker). Seven seeds are common issues outside the bundled rules' scope, so the rate is not circular. The two hardcoded credentials are synthetic values rendered at run time; nothing secret-shaped is committed.
+* Result with the real image (local arm64 build of `workers/sast/Dockerfile`, Semgrep 1.183.0, Gitleaks 8.30.1), twice with the same outcome: **12 of 21 detected, 57 percent, against the 70 percent target.** In the rules' scope 12 of 14 (86 percent); outside it 0 of 7. Rescan of unchanged code: 0 NEW. No finding outside the seeded lines. `benchmark/results.json` has the per-seed detail.
+
+**Not yet verified:** the benchmark through the deployed API (it runs the image locally), and B5's Juice Shop half. B5 stays unticked.
+
+**Next for Rohit:** force a CloudWatch alarm (`aws cloudwatch set-alarm-state`) and confirm its email; A8's latency target stays open.
+
+**Handoff for Allen:** both in-scope misses are a taint-source gap in `workers/sast/rules/semgrep.yml`: `ush.python.command-injection` and `ush.python.sql-injection` list `$REQ.form.get(...)` but not `$REQ.form[$KEY]` (nor `$REQ.data`, `$REQ.json[...]`). Reaching 70 percent also needs rules for classes the pack does not cover yet; even with every in-scope seed found the rate is 14 of 21 (67 percent). Rerun `python benchmark/sast_benchmark.py` after a rule change.
 
 ### 2026-11-22, Allen (with Claude), review of Rohit's open PRs and #24 sync
 

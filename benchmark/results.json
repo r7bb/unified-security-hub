@@ -1,0 +1,259 @@
+{
+  "measured_at": "2026-12-01T22:35:53+00:00",
+  "image": "ush-sast:bench",
+  "tools": {
+    "semgrep": "1.183.0",
+    "gitleaks": "8.30.1"
+  },
+  "seeds": 21,
+  "detected": 12,
+  "detection_rate": 0.571,
+  "in_rule_scope": {
+    "seeds": 14,
+    "rate": 0.857
+  },
+  "out_of_rule_scope": {
+    "seeds": 7,
+    "rate": 0.0
+  },
+  "findings_not_matching_a_seed": {},
+  "new_on_rescan": 0,
+  "min_rate": 0.7,
+  "passed": false,
+  "per_seed": [
+    {
+      "id": "py-sqli-concat",
+      "file": "app.py",
+      "line": 18,
+      "cwe": "CWE-89",
+      "issue": "SQL built by string concatenation",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.python.sql-injection"
+      ]
+    },
+    {
+      "id": "py-sqli-fstring",
+      "file": "app.py",
+      "line": 25,
+      "cwe": "CWE-89",
+      "issue": "SQL built with an f-string",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.python.sql-injection"
+      ]
+    },
+    {
+      "id": "py-cmdi-os-system",
+      "file": "app.py",
+      "line": 31,
+      "cwe": "CWE-78",
+      "issue": "Request data in os.system",
+      "in_rule_scope": true,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "py-cmdi-shell-true",
+      "file": "app.py",
+      "line": 37,
+      "cwe": "CWE-78",
+      "issue": "Request data in subprocess with shell=True",
+      "in_rule_scope": true,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "py-eval",
+      "file": "app.py",
+      "line": 43,
+      "cwe": "CWE-95",
+      "issue": "eval of request data",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.python.unsafe-eval"
+      ]
+    },
+    {
+      "id": "py-unsafe-yaml",
+      "file": "app.py",
+      "line": 48,
+      "cwe": "CWE-502",
+      "issue": "yaml.load with the unsafe Loader",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.python.unsafe-yaml"
+      ]
+    },
+    {
+      "id": "py-pickle",
+      "file": "app.py",
+      "line": 53,
+      "cwe": "CWE-502",
+      "issue": "pickle.loads of request data",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "py-tls-verify-off",
+      "file": "app.py",
+      "line": 58,
+      "cwe": "CWE-295",
+      "issue": "requests with verify=False",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.python.disabled-tls-verification"
+      ]
+    },
+    {
+      "id": "py-path-traversal",
+      "file": "app.py",
+      "line": 63,
+      "cwe": "CWE-22",
+      "issue": "File path from request data",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "py-ssrf",
+      "file": "app.py",
+      "line": 68,
+      "cwe": "CWE-918",
+      "issue": "Outbound request to a URL from request data",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "py-weak-hash",
+      "file": "app.py",
+      "line": 72,
+      "cwe": "CWE-328",
+      "issue": "MD5 used to store a password",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "js-sqli-concat",
+      "file": "routes.js",
+      "line": 9,
+      "cwe": "CWE-89",
+      "issue": "SQL built by string concatenation",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.javascript.sql-injection"
+      ]
+    },
+    {
+      "id": "js-sqli-template",
+      "file": "routes.js",
+      "line": 13,
+      "cwe": "CWE-89",
+      "issue": "SQL built with a template literal",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.javascript.sql-injection"
+      ]
+    },
+    {
+      "id": "js-cmdi-exec",
+      "file": "routes.js",
+      "line": 17,
+      "cwe": "CWE-78",
+      "issue": "Request data in child_process.exec",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.javascript.command-injection"
+      ]
+    },
+    {
+      "id": "js-eval",
+      "file": "routes.js",
+      "line": 21,
+      "cwe": "CWE-95",
+      "issue": "eval of request data",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.javascript.unsafe-eval"
+      ]
+    },
+    {
+      "id": "js-xss",
+      "file": "routes.js",
+      "line": 25,
+      "cwe": "CWE-79",
+      "issue": "Request data written into HTML",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "js-open-redirect",
+      "file": "routes.js",
+      "line": 29,
+      "cwe": "CWE-601",
+      "issue": "Redirect to a URL from request data",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "java-sqli",
+      "file": "Users.java",
+      "line": 10,
+      "cwe": "CWE-89",
+      "issue": "SQL built by string concatenation",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "ush.java.sql-injection"
+      ]
+    },
+    {
+      "id": "java-cmdi",
+      "file": "Users.java",
+      "line": 14,
+      "cwe": "CWE-78",
+      "issue": "Request data in Runtime.exec",
+      "in_rule_scope": false,
+      "detected": false,
+      "rules": []
+    },
+    {
+      "id": "secret-github-token",
+      "file": "settings.py",
+      "line": 5,
+      "cwe": "CWE-798",
+      "issue": "Hardcoded GitHub token",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "secret.github-pat"
+      ]
+    },
+    {
+      "id": "secret-aws-key",
+      "file": "settings.py",
+      "line": 6,
+      "cwe": "CWE-798",
+      "issue": "Hardcoded AWS access key ID",
+      "in_rule_scope": true,
+      "detected": true,
+      "rules": [
+        "secret.aws-access-token"
+      ]
+    }
+  ]
+}

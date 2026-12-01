@@ -134,14 +134,14 @@ scripts/push_images.sh juice juice-proof pentest
 
 This runs two small private tasks, about 0.04 USD an hour on top of the
 endpoints: Juice Shop with no task role, and the verification facade, which
-finds it at `juice-shop.ush.internal`. Register the facade task's private IP
+forwards to Juice Shop's private IP. Learner Lab denies Cloud Map, so after the
+first apply run `scripts/juice_backend.sh`: it reads the Juice Shop task's IP and
+applies it as `juice_shop_backend` (rerun it if the task restarts). Register the facade task's private IP
 (`http://<ip>:3000`) through `/api/targets`, write the returned token to
 `targets/juice-shop-verification.txt` in the artifacts bucket, then verify the
 target. Push the images right after the apply that creates their ECR repos;
 the tasks retry until the images exist. Juice Shop has no TCP path out of the
-VPC, but DNS lookups through the VPC resolver still work. If Learner Lab
-refuses the Cloud Map namespace, the facade cannot find
-Juice Shop; say so in the log and we will fall back to a fixed address.
+VPC, but DNS lookups through the VPC resolver still work.
 
 ## Smoke test the processor (A3)
 

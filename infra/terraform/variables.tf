@@ -128,6 +128,12 @@ variable "enable_juice_shop" {
   }
 }
 
+variable "juice_shop_backend" {
+  description = "host:port the Juice Shop facade forwards to. Learner Lab denies Cloud Map, so scripts/juice_backend.sh sets this to the Juice Shop task's private IP and port 3001 after the first apply."
+  type        = string
+  default     = "127.0.0.1:3001"
+}
+
 # Extra browser origins allowed to upload to the artifacts bucket, besides the console behind the ALB.
 # Local compose (deploy/compose) serves the console here and uploads to the real bucket.
 variable "upload_origins" {

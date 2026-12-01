@@ -4,10 +4,11 @@
 # be exploited (SSRF, XXE, file read):
 # * juice-shop: the vulnerable app, with NO task role. Reachable on 3001 from the facade only.
 # * juice-proof: the verification facade, with LabRole to read the ownership proof from S3. Reachable on 3000 from
-#   the API (ownership check) and the pentest worker; it forwards everything else to juice-shop.ush.internal:3001.
+#   the API (ownership check) and the pentest worker; it forwards everything else to var.juice_shop_backend (Juice Shop's task IP and port 3001).
 # Both run in the private subnets with no public IP, so this needs enable_private_workers (the ECR and Logs endpoints).
-# About 0.04 USD an hour while on: 0.5 vCPU and 1 GB for Juice Shop, 0.25 vCPU and 0.5 GB for the facade, plus a small
-# Cloud Map namespace charge.
+# About 0.04 USD an hour while on: 0.5 vCPU and 1 GB for Juice Shop, 0.25 vCPU and 0.5 GB for the facade.
+# Learner Lab denies Cloud Map (servicediscovery:CreatePrivateDnsNamespace), so the facade cannot find Juice Shop by
+# name. scripts/juice_backend.sh reads Juice Shop's task IP and applies it as var.juice_shop_backend.
 
 locals {
   juice_shop = var.enable_juice_shop ? 1 : 0
@@ -24,26 +25,6 @@ locals {
 resource "aws_ecs_cluster" "targets" {
   count = local.juice_shop
   name  = "${local.name}_targets"
-}
-
-# Lets the facade find Juice Shop, whose task IP changes, as juice-shop.ush.internal.
-resource "aws_service_discovery_private_dns_namespace" "internal" {
-  count = local.juice_shop
-  name  = "ush.internal"
-  vpc   = aws_vpc.main.id
-}
-
-resource "aws_service_discovery_service" "juice_shop" {
-  count = local.juice_shop
-  name  = "juice-shop"
-  dns_config {
-    namespace_id   = aws_service_discovery_private_dns_namespace.internal[0].id
-    routing_policy = "MULTIVALUE"
-    dns_records {
-      ttl  = 10
-      type = "A"
-    }
-  }
 }
 
 resource "aws_security_group" "juice_shop" {
@@ -156,7 +137,7 @@ resource "aws_ecs_task_definition" "juice_proof" {
       AWS_REGION              = var.region
       JUICE_SHOP_PROOF_BUCKET = data.aws_s3_bucket.artifacts.bucket
       JUICE_SHOP_PROOF_KEY    = "targets/juice-shop-verification.txt"
-      JUICE_SHOP_BACKEND      = "juice-shop.ush.internal:3001"
+      JUICE_SHOP_BACKEND      = var.juice_shop_backend
     } : { name = k, value = v }]
     logConfiguration = local.target_logs["juice-proof"]
   }])
@@ -175,9 +156,6 @@ resource "aws_ecs_service" "juice_shop" {
     assign_public_ip = false
   }
   depends_on = [aws_vpc_endpoint.interface, aws_vpc_endpoint.s3] # image pulls and logs need them
-  service_registries {
-    registry_arn = aws_service_discovery_service.juice_shop[0].arn
-  }
 }
 
 resource "aws_ecs_service" "juice_proof" {

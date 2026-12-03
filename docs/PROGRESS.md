@@ -81,6 +81,18 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-02, Rohit (with Claude), A8 asynchronous start (D27)
+
+#### Done
+
+* `POST /api/scans/{id}/start` no longer downloads and checks the zip. It confirms the upload exists with one S3 HEAD and queues the job; the SAST worker's existing archive check fails an unsafe job through the processor (`FAILED`, `errors.sast`, alert). `store.download_to` is gone. D27 records the trade-off; C6 and threat model T2 updated.
+* Start now claims the job with a conditional write before sending its message, so two concurrent starts queue it once (the second gets 409) and a failed send gives the job back; before, both could pass the status check and the second could overwrite RUNNING with QUEUED.
+* `tests/test_api_start.py`: start never downloads the zip, a missing upload is still a 400, a second start a 409, a start that loses the race sends nothing, a failed send can be retried, other S3 errors still surface. Python and security reviews: nothing blocking or high; their items are in this change.
+
+**Not yet verified:** the burst p95 with this change (`make load` on AWS), so A8 stays unticked.
+
+**Handoff for Allen:** this is the asynchronous start proposed on #31, built so it can be measured; it waits for your review. The console's start call is unchanged (same 200 and `QUEUED`); a hostile zip now shows as a `FAILED` job a few seconds later instead of a 400 from start.
+
 ### 2026-12-02, Allen (with Claude), B4 console review follow-ups
 
 #### Done

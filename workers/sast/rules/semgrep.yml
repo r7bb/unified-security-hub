@@ -13,7 +13,8 @@ rules:
       - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
-      - pattern: $REQ.data
+      - pattern: request.data
+      - pattern: flask.request.data
       - pattern: $REQ.get_data(...)
       - pattern: $REQ.get_json(...)
     pattern-sinks:
@@ -36,7 +37,8 @@ rules:
       - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
-      - pattern: $REQ.data
+      - pattern: request.data
+      - pattern: flask.request.data
       - pattern: $REQ.get_data(...)
       - pattern: $REQ.get_json(...)
     pattern-sinks:
@@ -85,7 +87,8 @@ rules:
       - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
-      - pattern: $REQ.data
+      - pattern: request.data
+      - pattern: flask.request.data
       - pattern: $REQ.get_data(...)
       - pattern: $REQ.get_json(...)
     pattern-sinks:
@@ -116,7 +119,8 @@ rules:
       - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
-      - pattern: $REQ.data
+      - pattern: request.data
+      - pattern: flask.request.data
       - pattern: $REQ.get_data(...)
       - pattern: $REQ.get_json(...)
     pattern-sanitizers:
@@ -141,7 +145,8 @@ rules:
       - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
-      - pattern: $REQ.data
+      - pattern: request.data
+      - pattern: flask.request.data
       - pattern: $REQ.get_data(...)
       - pattern: $REQ.get_json(...)
     pattern-sinks:

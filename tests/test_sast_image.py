@@ -104,6 +104,13 @@ def load_model():
 def etag(body: bytes) -> str:
     return hashlib.md5(body, usedforsecurity=False).hexdigest()
 
+class Message:
+    def __init__(self, data: bytes):
+        self.data = data
+
+def load_cached(msg: Message):
+    return pickle.loads(msg.data)  # a .data attribute that is not request data
+
 @app.route("/file")
 def read_file():
     name = secure_filename(request.args["name"])

@@ -24,9 +24,9 @@ def load_benchmark():
 bench = load_benchmark()
 
 
-def finding(file: str, line: int, rule: str = "ush.python.sql-injection") -> Finding:
+def finding(file: str, line: int, rule: str = "ush.python.sql-injection", cwe: str = "CWE-89") -> Finding:
     return Finding(scan_type=ScanType.SAST, tool="semgrep", rule_id=rule, severity=Severity.HIGH, message="m",
-                   file=file, line=line, snippet=f"line {line}")
+                   file=file, line=line, snippet=f"line {line}", cwe=[cwe])
 
 
 def seed(seed_id: str, file: str, line: int, in_scope: bool = True):
@@ -71,6 +71,14 @@ def test_each_finding_scores_only_its_nearest_seed():
 def test_matching_ignores_the_rule_name():
     detected, _ = bench.match([seed("a", "app.py", 5)], [finding("app.py", 5, rule="ush.python.unsafe-eval")])
     assert detected["a"] == ["ush.python.unsafe-eval"]
+
+
+def test_a_finding_of_another_weakness_does_not_score_the_seed():
+    """A different issue on the seeded line must not count as finding the seeded one (Allen's review of #34)."""
+    detected, extras = bench.match([seed("a", "app.py", 5)], [finding("app.py", 5, rule="ush.python.weak-hash",
+                                                                         cwe="CWE-328")])
+    assert detected["a"] == []
+    assert [(f.file, f.line) for f in extras] == [("app.py", 5)]
 
 
 def test_rescan_of_the_same_findings_has_no_new_and_a_changed_one_does():

@@ -58,7 +58,13 @@ Allen (with Claude) extended `workers/sast/rules/semgrep.yml` from nine to 16 ru
   they now use taint mode or sanitizers: pickle needs request data; `usedforsecurity=False` hashes are skipped;
   `secure_filename` and `os.path.basename` sanitize paths; `Number`, `parseInt` and `parseFloat` sanitize XSS; object
   bodies passed to `res.send` and lookups in a fixed map before `res.redirect` are not flagged.
-* Rescan of unchanged code: **0 NEW**. No finding fell outside the seeded lines.
+* Rescan of unchanged code: **0 NEW**.
+* Since 2026-12-02 (Allen's review of #34) a finding scores a seed only if it also carries the seed's CWE, so a
+  different issue on a seeded line no longer counts. The rate is unchanged at 21 of 21. One finding now matches no
+  seed: `ush.javascript.xss` on the `js-eval` line, `res.send(String(eval(req.body.expression)))`, which does
+  write request-derived output into the response, so it is a real second issue rather than a false positive.
+* The Python taint sources use `request.data` and `flask.request.data`, not any `.data` attribute, so
+  `pickle.loads(msg.data)` on an internal object is not flagged (checked in `tests/test_sast_image.py`).
 * `in_rule_scope` in `expected.json` still records the pre-fix scope so the out-of-scope split stays visible.
 * `tests/test_sast_image.py` now checks safe pickle, MD5 ETag, sanitized path, JSON `res.send` and mapped redirect
   code, so these false positives are caught from now on. Scanning this repo's own `core/`, `services/`, `scripts/`

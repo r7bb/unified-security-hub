@@ -81,6 +81,15 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-02, Rohit (with Claude), B5 follow-ups from Allen's review of #34
+
+#### Done
+
+* `benchmark/sast_benchmark.py` scores a seed only when the finding also carries the seed's CWE. Rerun: still 21 of 21, 0 NEW on rescan; one finding now matches no seed (`ush.javascript.xss` on the `js-eval` line, a real second issue there).
+* The Python taint sources in `workers/sast/rules/semgrep.yml` use `request.data` and `flask.request.data` instead of any `.data` attribute; `tests/test_sast_image.py` checks `pickle.loads(msg.data)` on an internal object stays clean.
+
+**Next for Allen:** review this; the rule change is in your file, as your review asked.
+
 ### 2026-12-02, Rohit (with Claude), API listings for the console (B4 handoff)
 
 #### Done

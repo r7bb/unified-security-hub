@@ -34,7 +34,7 @@ The live tracker with checkboxes and the session log is **[docs/PROGRESS.md](doc
 | Track | Owner | Status |
 | --- | --- | --- |
 | A. Platform and pipeline (Terraform, API, queue, dispatcher, processor, reaper, PR gate, alerts) | Rohit | Runs on AWS: one apply, private workers, every scan ends, alert email within a minute. Open: the PR gate on a real repository (A6, A12) and the burst p95 target (A8). |
-| B. Scanners and console (SAST and Pentest images, console, benchmark, correlation) | Allen | SAST and Pentest images run on AWS; the console covers upload, scans, findings with suppress, and targets. Open: the console flow in a browser against AWS (B4) and the benchmark's Juice Shop half (B5). |
+| B. Scanners and console (SAST and Pentest images, console, benchmark, correlation) | Allen | SAST and Pentest images run on AWS; the console covers upload, scans, findings with suppress, and targets. Runs on AWS in a browser: upload, scan, findings with suppress, targets, trends. Open: the benchmark's Juice Shop half (B5), which would give an independent detection rate. |
 | Shared (threat tests, demo, report) | Both | Every STRIDE row has tests; the request-flood part of T5 waits on A8. |
 
 ## Repo map

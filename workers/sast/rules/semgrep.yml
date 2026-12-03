@@ -14,6 +14,8 @@ rules:
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
       - pattern: $REQ.data
+      - pattern: $REQ.get_data(...)
+      - pattern: $REQ.get_json(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -35,6 +37,8 @@ rules:
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
       - pattern: $REQ.data
+      - pattern: $REQ.get_data(...)
+      - pattern: $REQ.get_json(...)
     pattern-sinks:
       - pattern: os.system(...)
       - pattern: os.popen(...)
@@ -69,11 +73,22 @@ rules:
     pattern: requests.$METHOD(..., verify=False, ...)
   - id: ush.python.unsafe-pickle
     languages: [python]
-    message: Unpickling can execute code. Use a data format such as JSON for untrusted input.
+    message: Request data reaches pickle. Unpickling can execute code, so use a data format such as JSON.
     severity: ERROR
     metadata:
       cwe: ["CWE-502: Deserialization of Untrusted Data"]
-    pattern-either:
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.args.get(...)
+      - pattern: $REQ.args[$KEY]
+      - pattern: $REQ.form.get(...)
+      - pattern: $REQ.form[$KEY]
+      - pattern: $REQ.json.get(...)
+      - pattern: $REQ.json[$KEY]
+      - pattern: $REQ.data
+      - pattern: $REQ.get_data(...)
+      - pattern: $REQ.get_json(...)
+    pattern-sinks:
       - pattern: pickle.loads(...)
       - pattern: pickle.load(...)
   - id: ush.python.weak-hash
@@ -82,9 +97,11 @@ rules:
     severity: WARNING
     metadata:
       cwe: ["CWE-328: Use of Weak Hash"]
-    pattern-either:
-      - pattern: hashlib.md5(...)
-      - pattern: hashlib.sha1(...)
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+      - pattern-not: hashlib.$HASH(..., usedforsecurity=False, ...)
   - id: ush.python.path-traversal
     languages: [python]
     message: Request data reaches a file path. Resolve the path and check it stays inside the intended directory.
@@ -100,6 +117,12 @@ rules:
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
       - pattern: $REQ.data
+      - pattern: $REQ.get_data(...)
+      - pattern: $REQ.get_json(...)
+    pattern-sanitizers:
+      - pattern: secure_filename(...)
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: os.path.basename(...)
     pattern-sinks:
       - patterns:
           - pattern: open($PATH, ...)
@@ -119,9 +142,13 @@ rules:
       - pattern: $REQ.json.get(...)
       - pattern: $REQ.json[$KEY]
       - pattern: $REQ.data
+      - pattern: $REQ.get_data(...)
+      - pattern: $REQ.get_json(...)
     pattern-sinks:
       - patterns:
-          - pattern: requests.$METHOD($URL, ...)
+          - pattern-either:
+              - pattern: requests.$METHOD($URL, ...)
+              - pattern: requests.$METHOD(..., url=$URL, ...)
           - focus-metavariable: $URL
   - id: ush.javascript.sql-injection
     languages: [javascript, typescript]
@@ -172,11 +199,19 @@ rules:
       - pattern: $REQ.params.$FIELD
       - pattern: $REQ.query.$FIELD
       - pattern: $REQ.body.$FIELD
+      - pattern: $REQ.params[...]
+      - pattern: $REQ.query[...]
+      - pattern: $REQ.body[...]
+    pattern-sanitizers:
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: parseFloat(...)
     pattern-sinks:
       - patterns:
           - pattern-either:
               - pattern: $RES.send($BODY)
               - pattern: $RES.write($BODY)
+          - pattern-not: $RES.send({...})
           - focus-metavariable: $BODY
   - id: ush.javascript.open-redirect
     languages: [javascript, typescript]
@@ -189,9 +224,18 @@ rules:
       - pattern: $REQ.params.$FIELD
       - pattern: $REQ.query.$FIELD
       - pattern: $REQ.body.$FIELD
+      - pattern: $REQ.params[...]
+      - pattern: $REQ.query[...]
+      - pattern: $REQ.body[...]
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $MAP[...]
+          - pattern-not: $REQ.$SRC[...]
     pattern-sinks:
       - patterns:
-          - pattern: $RES.redirect($URL)
+          - pattern-either:
+              - pattern: $RES.redirect($URL)
+              - pattern: $RES.redirect($STATUS, $URL)
           - focus-metavariable: $URL
   - id: ush.java.sql-injection
     languages: [java]
@@ -220,3 +264,4 @@ rules:
       - pattern: $REQ.getParameter(...)
     pattern-sinks:
       - pattern: Runtime.getRuntime().exec(...)
+      - pattern: new ProcessBuilder(...)

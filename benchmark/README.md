@@ -47,17 +47,23 @@ Allen (with Claude) extended `workers/sast/rules/semgrep.yml` from nine to 16 ru
 
 | | Seeds | Detected | Rate |
 |---|---|---|---|
-| All | 21 | 21 | **100%** (target 70%, met) |
+| All | 21 | 21 | 100% (the 70% target is met on these seeds only; see the limit below) |
 | Seeds the original nine rules covered | 14 | 14 | 100% |
-| Seeds the original nine rules did not cover | 7 | 7 | 100% |
+| Seeds the original nine rules did not cover | 7 | 7 | 100% (rules written with these seeds in view) |
 
 * The Python taint rules now accept `request.form[...]`, `request.json[...]` and `request.data` as sources, which
   fixes both earlier in-scope misses.
 * Seven rules are new: pickle, weak hash (MD5 and SHA-1), path traversal, SSRF, JavaScript XSS, JavaScript open
-  redirect and Java command injection.
+  redirect and Java command injection. Review found they raised HIGH on safe code, which would fail the PR gate, so
+  they now use taint mode or sanitizers: pickle needs request data; `usedforsecurity=False` hashes are skipped;
+  `secure_filename` and `os.path.basename` sanitize paths; `Number`, `parseInt` and `parseFloat` sanitize XSS; object
+  bodies passed to `res.send` and lookups in a fixed map before `res.redirect` are not flagged.
 * Rescan of unchanged code: **0 NEW**. No finding fell outside the seeded lines.
 * `in_rule_scope` in `expected.json` still records the pre-fix scope so the out-of-scope split stays visible.
+* `tests/test_sast_image.py` now checks safe pickle, MD5 ETag, sanitized path, JSON `res.send` and mapped redirect
+  code, so these false positives are caught from now on. Scanning this repo's own `core/`, `services/`, `scripts/`
+  and dashboard code gives 0 findings.
 
-Limit: the seven new rules were written with the seeded app in view, so 100% on these seeds shows the rules fire on
-the patterns they were written for, not how they generalize. The seeded app has no clean twin, so this run does
-not measure false positives either. The Juice Shop half of B5 would give an independent number.
+Limit: **21 of 21 is the rate on the seeds the rules were written against, not an independent detection rate.** The
+safe samples above are five patterns, not a false-positive rate. A held-out number needs new seeds written without
+looking at the rules, or the Juice Shop half of B5.

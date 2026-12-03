@@ -8,12 +8,23 @@
 
 body {
   margin: 0;
-  background: #e7eef0;
-  color: #13232c;
+  background: #edf1f2;
+  color: #10222b;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display), var(--font-plex), sans-serif;
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: #bfdde2;
 }
 
 :focus-visible {
-  outline: 2px solid #1b5560;
+  outline: 2px solid #115e6b;
   outline-offset: 2px;
 }
 
@@ -21,5 +32,6 @@ body {
   * {
     scroll-behavior: auto !important;
     transition: none !important;
+    animation: none !important;
   }
 }

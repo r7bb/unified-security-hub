@@ -81,6 +81,39 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-02, Allen (with Claude), B4 console review follow-ups
+
+#### Done
+
+Rohit's review of #35 (approved, merged) listed follow-ups; all but one are done in `dashboard/`.
+
+* **Polling:** `lib/polling.ts` now keys the D20 schedule on the age of the newest unfinished job (3 s for 30 s, 10 s until 130 s, then 30 s), so a new scan on the same project and branch starts at 3 s again. An `AWAITING_UPLOAD` job older than 15 minutes no longer keeps the list polling.
+* **Failed upload:** the S3 status is shown, the job is kept, and Start scan becomes Retry upload against the same job, with a Discard link. Zips over 50 MB (the API default `MAX_UPLOAD_BYTES`) are refused before a job is created.
+* Ids are URL-encoded in the verify and start paths; only `https:` report links render; the findings list waits for a branch and clears the previous suppress error when the dialog opens.
+* Saved targets carry a note that they live in this browser and may not exist after a redeploy (`GET /api/targets` is still the real fix, Track A).
+* `dashboard/README.md` says what `stores/selection.ts` now holds. `tests/lib.test.mjs`: 18 tests pass.
+
+**Not yet verified:** the retry flow and the hydration-warning check in a browser; the whole flow against the deployed API (B4 stays unticked). The 50 MB limit is copied from the API default, so a changed `MAX_UPLOAD_BYTES` needs the constant updated.
+
+**Next for Allen:** run the B4 flow against a redeployed stack. **Next for Rohit:** optional `GET /api/projects` and `GET /api/targets`.
+
+### 2026-12-02, Allen (with Claude), B4 console polish
+
+#### Done
+
+* Restyled the console (sidebar with icons, sticky project and branch bar, panels, status and severity badges, split-screen sign-in) and made it easier to use. All of it is in `dashboard/`; no API call, route or session code changed.
+* Project and branch are dropdowns that still accept typing. They suggest the projects and branches that last returned data (kept in `localStorage`), plus `main`, `master` and `develop`. Your name is entered once and reused by the scan, suppress and target forms.
+* Scans: drag-and-drop zip box that refuses non-zip files, a target dropdown filled from verified targets, and expandable jobs showing counts, gate result and report links. The job list polls as in D20 (3 s, 10 s, 30 s, stops at an end state, paused in a hidden tab).
+* Findings: search, severity and scanner filters beside the status filter, most severe first, a severity bar, CSV export (cells that start like formulas are marked as text), and suppress reasons as a dropdown.
+* Targets: this browser remembers the targets it registered (ids and URLs only, never the token) and each row has its own Verify button.
+* Tests: `tests/lib.test.mjs` covers the CSV escaping and the polling schedule. `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (15 of 15) pass. Checked in a browser against a mock API only.
+
+**Not yet verified:** the console against the deployed API (B4's acceptance check), so B4 stays unticked.
+
+**Handoff for Rohit** (API, not blocking): the console cannot list projects, branches or targets because the API has no endpoint for them. `GET /api/projects` (projects and branches with a scan) and `GET /api/targets` (id, base URL, owner, verified) would let the dropdowns come from the server instead of this browser's history. Also `GET /api/scans/{job_id}` is not used by the console yet.
+
+**Next for Allen:** run the whole demo flow in the browser once the stack is up (B4), then B5's rule fix.
+
 ### 2026-12-01, Allen (with Claude), B2 and B3 on AWS without Cloud Map
 
 #### Done

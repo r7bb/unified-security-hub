@@ -1,25 +1,25 @@
 {
-  "measured_at": "2026-12-01T22:35:53+00:00",
+  "measured_at": "2026-12-03T01:18:54+00:00",
   "image": "ush-sast:bench",
   "tools": {
     "semgrep": "1.183.0",
     "gitleaks": "8.30.1"
   },
   "seeds": 21,
-  "detected": 12,
-  "detection_rate": 0.571,
+  "detected": 21,
+  "detection_rate": 1.0,
   "in_rule_scope": {
     "seeds": 14,
-    "rate": 0.857
+    "rate": 1.0
   },
   "out_of_rule_scope": {
     "seeds": 7,
-    "rate": 0.0
+    "rate": 1.0
   },
   "findings_not_matching_a_seed": {},
   "new_on_rescan": 0,
   "min_rate": 0.7,
-  "passed": false,
+  "passed": true,
   "per_seed": [
     {
       "id": "py-sqli-concat",
@@ -52,8 +52,10 @@
       "cwe": "CWE-78",
       "issue": "Request data in os.system",
       "in_rule_scope": true,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.command-injection"
+      ]
     },
     {
       "id": "py-cmdi-shell-true",
@@ -62,8 +64,10 @@
       "cwe": "CWE-78",
       "issue": "Request data in subprocess with shell=True",
       "in_rule_scope": true,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.command-injection"
+      ]
     },
     {
       "id": "py-eval",
@@ -96,8 +100,10 @@
       "cwe": "CWE-502",
       "issue": "pickle.loads of request data",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.unsafe-pickle"
+      ]
     },
     {
       "id": "py-tls-verify-off",
@@ -118,8 +124,10 @@
       "cwe": "CWE-22",
       "issue": "File path from request data",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.path-traversal"
+      ]
     },
     {
       "id": "py-ssrf",
@@ -128,8 +136,10 @@
       "cwe": "CWE-918",
       "issue": "Outbound request to a URL from request data",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.ssrf"
+      ]
     },
     {
       "id": "py-weak-hash",
@@ -138,8 +148,10 @@
       "cwe": "CWE-328",
       "issue": "MD5 used to store a password",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.python.weak-hash"
+      ]
     },
     {
       "id": "js-sqli-concat",
@@ -186,7 +198,8 @@
       "in_rule_scope": true,
       "detected": true,
       "rules": [
-        "ush.javascript.unsafe-eval"
+        "ush.javascript.unsafe-eval",
+        "ush.javascript.xss"
       ]
     },
     {
@@ -196,8 +209,10 @@
       "cwe": "CWE-79",
       "issue": "Request data written into HTML",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.javascript.xss"
+      ]
     },
     {
       "id": "js-open-redirect",
@@ -206,8 +221,10 @@
       "cwe": "CWE-601",
       "issue": "Redirect to a URL from request data",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.javascript.open-redirect"
+      ]
     },
     {
       "id": "java-sqli",
@@ -228,8 +245,10 @@
       "cwe": "CWE-78",
       "issue": "Request data in Runtime.exec",
       "in_rule_scope": false,
-      "detected": false,
-      "rules": []
+      "detected": true,
+      "rules": [
+        "ush.java.command-injection"
+      ]
     },
     {
       "id": "secret-github-token",

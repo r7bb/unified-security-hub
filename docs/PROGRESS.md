@@ -68,7 +68,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
 * [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
-* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.* SAST half measured 2026-12-01 (`benchmark/`): 12 of 21 seeds, 57 percent, target not met; 0 NEW on rescan. Juice Shop half open.
+* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.* SAST half (`benchmark/`): 12 of 21 seeds (57 percent) on 2026-12-01, 21 of 21 after the rule fix on 2026-12-02, but on the seeds the new rules were written against, so not an independent rate; 0 NEW on rescan. Juice Shop half open.
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
 
 ## Shared
@@ -80,6 +80,25 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-12-02, Allen (with Claude), B5 SAST rule fix
+
+#### Done
+
+* Handoff from Rohit's entry below, done. `workers/sast/rules/semgrep.yml` grows from nine to 16 rules. The Python SQL and command injection taint sources now include `$REQ.form[$KEY]`, `$REQ.json[$KEY]` and `$REQ.data`. New rules: `ush.python.unsafe-pickle`, `ush.python.weak-hash`, `ush.python.path-traversal`, `ush.python.ssrf`, `ush.javascript.xss`, `ush.javascript.open-redirect`, `ush.java.command-injection`. Messages stay static (no `$` in them).
+* Rebuilt `ush-sast:bench` (the build runs `semgrep scan --validate` on the pack) and reran `benchmark/sast_benchmark.py`: **21 of 21 detected, 100 percent** on the seeds the rules were written against (not an independent rate). 0 findings outside the seeded lines, 0 NEW on rescan. `benchmark/results.json` and `benchmark/README.md` updated; `expected.json` keeps its pre-fix `in_rule_scope` flags on purpose.
+* `USH_SAST_IMAGE=ush-sast:bench pytest tests/test_sast_image.py`: 6 passed, including the safe-code case.
+* Review fixes (Rohit, #36): the five safe patterns he listed (own pickle file, MD5 ETag with `usedforsecurity=False`, `secure_filename` path, JSON `res.send`, mapped redirect) raised findings under the first version of the rules. Pickle is now taint mode, weak-hash skips `usedforsecurity=False`, path traversal sanitizes `secure_filename` and `os.path.basename`, XSS sanitizes `Number`, `parseInt`, `parseFloat` and skips object bodies, open redirect skips lookups in a fixed map. Added `get_data`, `get_json`, `req.query[...]`, `redirect(status, url)`, `requests.get(url=...)` and `ProcessBuilder`. The safe-code case in `tests/test_sast_image.py` now holds those samples. Vulnerable variants of each class still fire; the repo's own code gives 0 findings. Not done: a YAML anchor for the shared sources (Semgrep rejects aliases), the containment-check form of path sanitizing (only `secure_filename` and `basename` clear taint), `request.stream` as a source.
+* Benchmark rate is now described as "on the seeds the rules were written against", not an independent rate.
+
+**Not yet verified:**
+
+* The new rules were written with the seeded app in view, so 100 percent shows they fire on the patterns they target, not how they generalize. False positives are measured only by five safe patterns in the image test and a scan of this repo. The Juice Shop half of B5 is still open and would give an independent number. B5 stays unticked.
+* Full local `pytest -q` could not run: the `.venv` is Python 3.15 and `pydantic-core` will not build, so `tests/test_api_*.py` fail to collect. Everything else ran: 303 passed, 9 skipped, 2 failed in `tests/test_load_test.py` and 1 error in `tests/test_webhook_lambda.py`. Those files are Track A and untouched here; I did not check whether they fail on `main` under Python 3.12. CI is the check.
+
+**Next for Allen:** Juice Shop half of B5 (needs a deployed stack); a clean-code twin of the seeded app to measure false positives.
+
+**Next for Rohit:** review this PR; it is stacked on #34, so merge #34 first.
 
 ### 2026-12-02, Rohit (with Claude), plan for the rest of the work
 

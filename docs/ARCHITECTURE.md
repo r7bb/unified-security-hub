@@ -171,7 +171,7 @@ It polls `GET /api/scans/{job_id}` with TanStack Query (D20):
   * errors in the dispatcher, processor or reaper Lambda
   * scans the reaper failed
   * scans the sweep found stuck
-  * API 5xx responses on the ALB
+  * API 5xx responses on the ALB (any from the API or console; more than five of the load balancer's own 503s in 5 minutes)
 
 ## Additional questions
 

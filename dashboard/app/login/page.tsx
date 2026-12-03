@@ -1,5 +1,6 @@
 "use client";
 
+import { ShieldCheck } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -34,30 +35,57 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-ink px-4">
-      <form onSubmit={onSubmit} className="grid w-full max-w-sm gap-4 rounded-lg bg-foam p-6">
-        <h1 className="text-2xl font-semibold text-ink">Sign in</h1>
-        <p className="text-sm text-muted">The console password stays in this browser session. The API key stays on the server.</p>
-        <Field>
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </Field>
-        {error ? (
-          <p className="text-sm text-signal" role="alert">
-            {error}
+    <main className="grid min-h-screen md:grid-cols-[1.1fr_1fr]">
+      <section className="relative hidden overflow-hidden bg-ink p-12 text-white md:flex md:flex-col md:justify-between">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+          }}
+          aria-hidden
+        />
+        <div className="relative flex items-center gap-2.5">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-tide">
+            <ShieldCheck className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="font-display text-lg font-semibold">Unified Security Hub</span>
+        </div>
+        <div className="relative max-w-md">
+          <p className="font-display text-4xl font-semibold leading-tight">Scan your code. Test what you own. Fix each finding once.</p>
+          <p className="mt-4 text-[#AFC3CA]">
+            Every finding is tracked from the first scan until it is fixed, so a pull request only fails on something new.
           </p>
-        ) : null}
-        <Button type="submit" disabled={pending}>
-          {pending ? "Signing in" : "Sign in"}
-        </Button>
-      </form>
+        </div>
+      </section>
+      <section className="grid place-items-center bg-canvas px-4 py-12">
+        <form onSubmit={onSubmit} className="grid w-full max-w-sm gap-5">
+          <div>
+            <h1 className="text-3xl font-semibold">Sign in</h1>
+            <p className="mt-1.5 text-sm text-muted">Enter the console password to continue.</p>
+          </div>
+          <Field>
+            <Label htmlFor="password">Password</Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </Field>
+          {error ? (
+            <p className="rounded-lg bg-signal-tint px-3 py-2 text-sm text-signal" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <Button type="submit" disabled={pending}>
+            {pending ? "Signing in" : "Sign in"}
+          </Button>
+        </form>
+      </section>
     </main>
   );
 }

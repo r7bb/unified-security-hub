@@ -14,6 +14,7 @@ infra/terraform/.terraform/
 infra/terraform/*.tfstate*
 infra/terraform/.terraform.lock.hcl
 infra/terraform/terraform.tfvars
+infra/terraform/juice_backend.auto.tfvars
 *.zip
 !tests/fixtures/*.zip
 .DS_Store

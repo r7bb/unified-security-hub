@@ -66,7 +66,7 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 * [x] **B1 SAST worker.** Build the SAST worker using Semgrep and Gitleaks (D12 corrected by Allen; D22). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
-* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
+* [x] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest half passed 2026-12-01 with D26 (Juice Shop by task IP).
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
 * [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
@@ -113,6 +113,21 @@ Rohit's review of #35 (approved, merged) listed follow-ups; all but one are done
 **Handoff for Rohit** (API, not blocking): the console cannot list projects, branches or targets because the API has no endpoint for them. `GET /api/projects` (projects and branches with a scan) and `GET /api/targets` (id, base URL, owner, verified) would let the dropdowns come from the server instead of this browser's history. Also `GET /api/scans/{job_id}` is not used by the console yet.
 
 **Next for Allen:** run the whole demo flow in the browser once the stack is up (B4), then B5's rule fix.
+
+### 2026-12-01, Allen (with Claude), B2 and B3 on AWS without Cloud Map
+
+#### Done
+
+* Deployed the whole stack in Allen's own lab account (730335322703): `make state`, `make secrets`, `terraform apply` with `enable_api`, `enable_private_workers` and `enable_juice_shop` (105 resources), then pushed the six images. Destroyed afterwards (the first destroy timed out on the interface endpoints; the second finished).
+* **Learner Lab denies Cloud Map** (`servicediscovery:CreatePrivateDnsNamespace`), so #25's Juice Shop could not be created. D26 replaces the name with Juice Shop's task IP: `juice_shop_backend` variable and `scripts/juice_backend.sh`. This touches Track A files (`infra/terraform/`, `scripts/`); Rohit, please review.
+* Ran on AWS: a SAST scan through the API (QUEUED, RUNNING at 3 s, COMPLETED at 37 s and 96 s on two runs, gate failed on the seeded SQL injection); registered the facade's private IP through `/api/targets`, wrote the proof, `verify` returned `verified: true`; a pentest scan completed in about 150 s with 11 NEW findings (5 MEDIUM, 5 LOW, 1 INFO), gate passed.
+* Burst of 20 scans (`make load`): 20 of 20 COMPLETED, none lost, p95 543 ms against the 300 ms limit (fail, A8 stays open).
+* **Cost:** the session ran with the API (about 0.085 USD an hour, D25), the private-worker endpoints (about 0.03 USD an hour) and Juice Shop (about 0.04 USD an hour, with no Cloud Map charge now).
+
+**Not yet verified:** the GitHub PR gate and webhook (A6, A12), the console in a browser (B4), a crashed or hung worker on AWS (A7), the alert email (A8), and that a SAST task cannot reach github.com (A9). Gitleaks found nothing in my fake keys.
+
+**Next for Allen:** answer Rohit's asynchronous start proposal on #31 (the 300 ms target); B4 against the live API.
+**Next for Rohit:** review the Cloud Map change; A6 and A12 on AWS.
 
 ### 2026-11-22, Allen (with Claude), review of Rohit's open PRs and #24 sync
 

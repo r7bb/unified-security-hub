@@ -10,7 +10,10 @@ rules:
       - pattern: $REQ.args.get(...)
       - pattern: $REQ.args[$KEY]
       - pattern: $REQ.form.get(...)
+      - pattern: $REQ.form[$KEY]
       - pattern: $REQ.json.get(...)
+      - pattern: $REQ.json[$KEY]
+      - pattern: $REQ.data
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -28,6 +31,10 @@ rules:
       - pattern: $REQ.args.get(...)
       - pattern: $REQ.args[$KEY]
       - pattern: $REQ.form.get(...)
+      - pattern: $REQ.form[$KEY]
+      - pattern: $REQ.json.get(...)
+      - pattern: $REQ.json[$KEY]
+      - pattern: $REQ.data
     pattern-sinks:
       - pattern: os.system(...)
       - pattern: os.popen(...)
@@ -60,6 +67,62 @@ rules:
     metadata:
       cwe: ["CWE-295: Improper Certificate Validation"]
     pattern: requests.$METHOD(..., verify=False, ...)
+  - id: ush.python.unsafe-pickle
+    languages: [python]
+    message: Unpickling can execute code. Use a data format such as JSON for untrusted input.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+  - id: ush.python.weak-hash
+    languages: [python]
+    message: MD5 and SHA-1 are broken. Use a password hash such as bcrypt or argon2, or SHA-256 for integrity.
+    severity: WARNING
+    metadata:
+      cwe: ["CWE-328: Use of Weak Hash"]
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+  - id: ush.python.path-traversal
+    languages: [python]
+    message: Request data reaches a file path. Resolve the path and check it stays inside the intended directory.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-22: Path Traversal"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.args.get(...)
+      - pattern: $REQ.args[$KEY]
+      - pattern: $REQ.form.get(...)
+      - pattern: $REQ.form[$KEY]
+      - pattern: $REQ.json.get(...)
+      - pattern: $REQ.json[$KEY]
+      - pattern: $REQ.data
+    pattern-sinks:
+      - patterns:
+          - pattern: open($PATH, ...)
+          - focus-metavariable: $PATH
+  - id: ush.python.ssrf
+    languages: [python]
+    message: Request data chooses the URL of an outbound request. Allow only known hosts.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-918: Server-Side Request Forgery"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.args.get(...)
+      - pattern: $REQ.args[$KEY]
+      - pattern: $REQ.form.get(...)
+      - pattern: $REQ.form[$KEY]
+      - pattern: $REQ.json.get(...)
+      - pattern: $REQ.json[$KEY]
+      - pattern: $REQ.data
+    pattern-sinks:
+      - patterns:
+          - pattern: requests.$METHOD($URL, ...)
+          - focus-metavariable: $URL
   - id: ush.javascript.sql-injection
     languages: [javascript, typescript]
     message: Request data reaches a SQL statement. Use a parameterized query.
@@ -98,6 +161,38 @@ rules:
     metadata:
       cwe: ["CWE-95: Eval Injection"]
     pattern: eval(...)
+  - id: ush.javascript.xss
+    languages: [javascript, typescript]
+    message: Request data is written into the response body. Escape it or send JSON.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-79: Cross-site Scripting"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.params.$FIELD
+      - pattern: $REQ.query.$FIELD
+      - pattern: $REQ.body.$FIELD
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($BODY)
+              - pattern: $RES.write($BODY)
+          - focus-metavariable: $BODY
+  - id: ush.javascript.open-redirect
+    languages: [javascript, typescript]
+    message: Request data chooses the redirect target. Allow only relative paths or known hosts.
+    severity: WARNING
+    metadata:
+      cwe: ["CWE-601: Open Redirect"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.params.$FIELD
+      - pattern: $REQ.query.$FIELD
+      - pattern: $REQ.body.$FIELD
+    pattern-sinks:
+      - patterns:
+          - pattern: $RES.redirect($URL)
+          - focus-metavariable: $URL
   - id: ush.java.sql-injection
     languages: [java]
     message: Request data reaches a SQL statement. Use a prepared statement with bound parameters.
@@ -114,3 +209,14 @@ rules:
               - pattern: $STMT.executeUpdate($QUERY, ...)
               - pattern: $STMT.execute($QUERY, ...)
           - focus-metavariable: $QUERY
+  - id: ush.java.command-injection
+    languages: [java]
+    message: Request data reaches Runtime.exec. Avoid the shell and validate arguments.
+    severity: ERROR
+    metadata:
+      cwe: ["CWE-78: OS Command Injection"]
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.getParameter(...)
+    pattern-sinks:
+      - pattern: Runtime.getRuntime().exec(...)

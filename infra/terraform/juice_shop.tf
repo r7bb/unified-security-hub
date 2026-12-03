@@ -4,7 +4,8 @@
 # be exploited (SSRF, XXE, file read):
 # * juice-shop: the vulnerable app, with NO task role. Reachable on 3001 from the facade only.
 # * juice-proof: the verification facade, with LabRole to read the ownership proof from S3. Reachable on 3000 from
-#   the API (ownership check) and the pentest worker; it forwards everything else to var.juice_shop_backend (Juice Shop's task IP and port 3001).
+#   the API (ownership check) and the pentest worker; it forwards everything else to var.juice_shop_backend
+#   (Juice Shop's task IP and port 3001).
 # Both run in the private subnets with no public IP, so this needs enable_private_workers (the ECR and Logs endpoints).
 # About 0.04 USD an hour while on: 0.5 vCPU and 1 GB for Juice Shop, 0.25 vCPU and 0.5 GB for the facade.
 # Learner Lab denies Cloud Map (servicediscovery:CreatePrivateDnsNamespace), so the facade cannot find Juice Shop by

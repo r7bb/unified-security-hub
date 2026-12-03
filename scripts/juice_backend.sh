@@ -10,8 +10,8 @@ cd "$(dirname "$0")/.."
 
 REGION="${AWS_REGION:-us-east-1}"
 CLUSTER=ush_targets
-TASK="$(aws ecs list-tasks --region "$REGION" --cluster "$CLUSTER" --service-name ush_juice_shop --desired-status RUNNING \
-  --query 'taskArns[0]' --output text)"
+TASK="$(aws ecs list-tasks --region "$REGION" --cluster "$CLUSTER" --service-name ush_juice_shop \
+  --desired-status RUNNING --query 'taskArns[0]' --output text)"
 if [ -z "$TASK" ] || [ "$TASK" = None ]; then
   echo "no running ush_juice_shop task yet; wait for it to start and run this again" >&2
   exit 1

@@ -137,7 +137,8 @@ endpoints: Juice Shop with no task role, and the verification facade, which
 forwards to Juice Shop's private IP. Learner Lab denies Cloud Map, so after the
 first apply run `scripts/juice_backend.sh`: it reads the Juice Shop task's IP, writes it to
 `infra/terraform/juice_backend.auto.tfvars` so later applies keep it, and applies (rerun it if the task restarts;
-extra arguments such as `-var enable_api=false` pass through). Register the facade task's private IP
+extra arguments such as `-var enable_api=false` pass through). The file outlives `make destroy`, so on the next
+stack the facade starts at the old IP and answers 502 until you rerun the script; delete the file first if you like. Register the facade task's private IP
 (`http://<ip>:3000`) through `/api/targets`, write the returned token to
 `targets/juice-shop-verification.txt` in the artifacts bucket, then verify the
 target. Push the images right after the apply that creates their ECR repos;

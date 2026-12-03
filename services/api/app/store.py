@@ -51,6 +51,36 @@ def set_job_status(job_id: str, status: str) -> None:
                      ExpressionAttributeValues={":s": status, ":u": now()})
 
 
+class JobNotAwaiting(Exception):
+    """The job is no longer waiting for its upload: another start claimed it first."""
+
+
+def _move_status(job_id: str, before: str, after: str) -> None:
+    """Change the job's status only if it is still `before`. Raises JobNotAwaiting otherwise."""
+    try:
+        jobs.update_item(Key={"job_id": job_id}, UpdateExpression="SET #s = :a, updated_at = :u",
+                         ConditionExpression="#s = :b", ExpressionAttributeNames={"#s": "status"},
+                         ExpressionAttributeValues={":a": after, ":b": before, ":u": now()})
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise JobNotAwaiting(job_id) from exc
+        raise
+
+
+def claim_start(job_id: str) -> None:
+    _move_status(job_id, "AWAITING_UPLOAD", "QUEUED")
+
+
+def start_job(job: dict) -> None:
+    """Claim the job, then send its scan message, so two concurrent starts queue it once."""
+    claim_start(job["job_id"])
+    try:
+        _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
+    except Exception:
+        _move_status(job["job_id"], "QUEUED", "AWAITING_UPLOAD")  # give it back so the start can be retried
+        raise
+
+
 def enqueue(job: dict) -> None:
     _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
     set_job_status(job["job_id"], "QUEUED")
@@ -76,7 +106,11 @@ class SourceMissing(Exception):
 
 
 def source_uploaded(key: str) -> None:
-    """Raise SourceMissing unless an object exists at key. A HEAD request, so start never downloads the zip (D27)."""
+    """Raise SourceMissing unless an object exists at key. A HEAD request, so start never downloads the zip (D27).
+
+    S3 answers a HEAD for a missing key with 404 only when the caller may list the bucket (LabRole may); otherwise
+    with 403, which surfaces as a server error rather than as "not uploaded".
+    """
     try:
         _s3.head_object(Bucket=settings.bucket, Key=key)
     except ClientError as exc:

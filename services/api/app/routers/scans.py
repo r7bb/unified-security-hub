@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import store
@@ -51,7 +50,10 @@ def start_scan(job_id: str):
         store.source_uploaded(job["source_key"])
     except store.SourceMissing as exc:
         raise HTTPException(400, "source.zip has not been uploaded yet") from exc
-    store.enqueue(job)
+    try:
+        store.start_job(job)
+    except store.JobNotAwaiting as exc:
+        raise HTTPException(409, "job was already started") from exc
     return {"job_id": job_id, "status": "QUEUED"}
 
 

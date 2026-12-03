@@ -124,3 +124,30 @@ def test_other_storage_errors_are_not_reported_as_a_missing_upload(aws, monkeypa
     monkeypatch.setattr(store._s3, "head_object", denied)
     with pytest.raises(ClientError):
         scans.start_scan(job["job_id"])
+
+
+def test_a_start_that_loses_the_race_is_a_409_and_sends_nothing(aws):
+    """Two starts can both read AWAITING_UPLOAD; only the one that claims the job may queue it."""
+    s3, sqs, queue_url = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+    store.claim_start(job["job_id"])  # the other start won between our read and our claim
+
+    with pytest.raises(store.JobNotAwaiting):
+        store.start_job(job)
+
+    assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
+
+
+def test_a_failed_send_gives_the_job_back_so_start_can_be_retried(aws, monkeypatch):
+    s3, _, _ = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+
+    def queue_down(**_kwargs):
+        raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr(store._sqs, "send_message", queue_down)
+    with pytest.raises(RuntimeError):
+        scans.start_scan(job["job_id"])
+    assert _status(job["job_id"]) == "AWAITING_UPLOAD"

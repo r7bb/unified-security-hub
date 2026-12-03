@@ -10,6 +10,7 @@ from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from ush_core.jobs import new_job_item, scan_message
@@ -18,9 +19,14 @@ from .config import settings
 
 log = logging.getLogger("ush.api")
 
-_ddb: Any = boto3.resource("dynamodb", region_name=settings.region)  # boto3 ships no types
-_s3 = boto3.client("s3", region_name=settings.region)
-_sqs = boto3.client("sqs", region_name=settings.region)
+# boto3 pools 10 connections per client. A burst of 20 starts makes about 20 concurrent calls to each of S3, DynamoDB
+# and SQS from one process, so with the default half of them waited for a connection (A8).
+AWS_MAX_POOL_CONNECTIONS = 50
+_aws_config = Config(max_pool_connections=AWS_MAX_POOL_CONNECTIONS)
+
+_ddb: Any = boto3.resource("dynamodb", region_name=settings.region, config=_aws_config)  # boto3 ships no types
+_s3 = boto3.client("s3", region_name=settings.region, config=_aws_config)
+_sqs = boto3.client("sqs", region_name=settings.region, config=_aws_config)
 
 jobs = _ddb.Table(settings.jobs_table)
 targets = _ddb.Table(settings.targets_table)

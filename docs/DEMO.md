@@ -16,15 +16,16 @@ The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
    ECR repositories.
 3. `make images` so the real images are in ECR, then `make apply` with `enable_api = true`,
    `enable_private_workers = true` and `enable_juice_shop = true` in `terraform.tfvars`. The API service waits for a
-   healthy task, so its image must be pushed first; `scripts/push_images.sh juice juice-proof` pushes the Juice Shop
-   images.
+   healthy task, so its image must be pushed first. After that apply, `scripts/push_images.sh juice juice-proof`
+   pushes the Juice Shop images (the base apply created their repositories; the tasks retry until they arrive).
 4. Confirm the SNS subscription email so alerts arrive (set `alert_email` first).
 5. Point the test repository's webhook at the `webhook_url` output with the secret from `/ush/webhook_secret`.
 6. Run `make smoke` (A3) as a health check. Expect one alert email.
 7. Run one baseline scan of the demo project so the dashboard has history and a trend to show.
 8. Prepare, do not merge: a branch in the test repository that adds the SQL injection from `tests/fixtures`, and
    a second commit that fixes it.
-9. Pentest: once the Juice Shop task runs, `scripts/juice_backend.sh` points the facade at it (D26). Then register the
+9. Pentest: once the Juice Shop task runs, `scripts/juice_backend.sh` points the facade at it (D26). Never skip this
+   on a rebuilt stack: the address file from the last session survives `make destroy`. Then register the
    facade's private IP as a target and verify it (runbook, Juice Shop section).
 10. Open the tabs: the dashboard (`dashboard_url`), the test repository's pull requests, the alert inbox, the
     CloudWatch log groups, and a terminal in the repository.

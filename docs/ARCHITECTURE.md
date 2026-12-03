@@ -2,7 +2,7 @@
 
 The design we build toward, and our answers to the professor's review of the proposal slides (2026-10-24). Each answer points to a numbered decision in [DECISIONS.md](DECISIONS.md) and a task in [PROGRESS.md](PROGRESS.md).
 
-**Status: proposed by Rohit, needs Allen's agreement** (task S5). Once we both agree, this replaces slide 3 and the diagram in the README.
+**Status: agreed and built.** D15 to D21 were agreed by both of us (PR #29, 2026-11-22) and run on AWS; the table in [DECISIONS.md](DECISIONS.md) lists the evidence for each. A fresh rebuild from an empty account on 2026-12-03 passed the end-to-end checks in the [PROGRESS.md](PROGRESS.md) log. Two later changes sit outside the diagram below: Juice Shop and its verification facade run as two private tasks found by IP (D23, D26), and starting a scan no longer checks the zip, the worker does (D27).
 
 ## One design, from both reflections
 

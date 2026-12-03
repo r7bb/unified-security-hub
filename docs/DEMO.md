@@ -3,8 +3,9 @@
 The run of show for the final presentation (task S2). It follows the success criteria on slide 9 of the
 proposal: what a complete demo includes, and the metrics we promised.
 
-**Status: draft, not rehearsed.** Rehearse it end to end on AWS once the dependencies in the table below are done,
-then record the timings here and tick S2.
+**Status: the technical path is tested, a timed rehearsal is not.** On 2026-12-03 every step below that needs AWS ran on a freshly rebuilt
+stack, in a browser for the console parts (see the PROGRESS log and the metrics table). A full timed run with both of us presenting is
+still open, so S2 stays unticked.
 
 ## Before the demo
 
@@ -31,6 +32,16 @@ The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
     CloudWatch log groups, and a terminal in the repository.
 11. Keep a screen recording of a full successful run as the fallback for any live step.
 
+### Rebuild notes (2026-12-03, from an empty account)
+
+* `make apply` stops to ask for approval. To run it unattended use `terraform -chdir=infra/terraform apply -auto-approve`.
+* After `scripts/juice_backend.sh`, ECS replaces the facade task. Wait until `ush_juice_proof` shows one running task, then read its
+  IP and register that. Verifying during the swap returned "could not fetch the verification file" until the old task stopped.
+* Publish the ownership proof with `aws s3api put-object ... --server-side-encryption AES256 --expected-bucket-owner <account>`.
+  `aws s3 cp` has no owner flag.
+* The first scan after the endpoints come up is slow (98 s against 37 s for the next). Run one warm-up scan before presenting.
+* The console shows one console error, a 404 for `/favicon.ico`. It is cosmetic.
+
 ## Run of show (about 10 minutes)
 
 | # | Time | Who | What we show | Proves | Depends on |
@@ -53,12 +64,12 @@ Measure these during rehearsal and fill in the last column. Quote only numbers w
 
 | Metric | Target | How we measure it | Measured |
 |---|---|---|---|
-| Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s) |
+| Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s); December 3, rebuilt stack: the job was RUNNING 2 s after submit, a SAST scan took 98 s cold and 37 s warm in total, a pentest 136 s |
 | PR opened to posted SAST status | 5 min or less | GitHub PR timeline | 1 min 10 s, 3 min 23 s and 4 min 13 s on three PRs (December 3, `all3n2601/ush-pr-gate-test`, public workers, no Juice Shop); the slower two are close to the limit |
 | Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | 60 of 60 over three runs, none lost (November 19) |
-| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. With the asynchronous start (D27, #39), December 3: 956 ms on the first burst after a deploy, then 483 and 478 ms warm, 20 of 20 completed each time. Not met. The load balancer's own response time for the burst was about 365 ms at p95, so the API is above 300 ms by itself (the rest is this laptop and the network) |
-| Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | SAST: 12 of 21 (57 percent) with the original rules (December 1); 21 of 21 after the rule fix (December 2), but on the seeds those rules were written against, so not an independent rate. Pentest half not measured |
-| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11); B5 benchmark rescan 0 NEW (December 1 and 2) |
+| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. With the asynchronous start (D27, #39), December 3: 956 ms on the first burst after a deploy, then 483 and 478 ms warm, 20 of 20 completed each time. Not met. The load balancer's own response time for the burst was about 365 ms at p95, so the API is above 300 ms by itself (the rest is this laptop and the network). Rebuilt stack, December 3: 877 ms on the first burst after the deploy, then 574 ms, 20 of 20 completed both times. Still not met |
+| Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | SAST: 12 of 21 (57 percent) with the original rules (December 1); 21 of 21 after the rule fix (December 2), but on the seeds those rules were written against, so not an independent rate. Pentest half not measured; on the deployed API (December 3) the same zip gave 21 of 21 again, 22 findings (one extra XSS finding on the seeded eval line, a different CWE from the seed), rescan 0 NEW and 22 OPEN |
+| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11); B5 benchmark rescan 0 NEW (December 1 and 2); December 3 on AWS: SAST rescan 0 NEW (1 OPEN), pentest rescan 0 NEW (11 OPEN), benchmark rescan 0 NEW (22 OPEN), `make smoke` second run 0 NEW |
 | Finished scan to alert email | 1 min or less | job `updated_at` to the email time | 43 s or less: scan completed 22:38:16.8 UTC, email in the same minute (December 1) |
 
 ## If something goes wrong live

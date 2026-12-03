@@ -23,27 +23,15 @@ Agreed scope order from the professor's review (details in [ARCHITECTURE.md](ARC
 7. Monitoring, tracing, load, benchmark: A8, B5.
 8. Stretch: B6, public pentest targets.
 
-## Next steps
+## Next steps (2026-12-03)
 
-The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 passed, A11 and A10's lock passed on AWS, and the real SAST image completed a scan once its `/scratch` fix is in (handoff below). The stack is up with no hourly cost items. Details in the session log.
+The pipeline, the console and both scanners run on AWS. A rebuild from an empty account on 2026-12-03 passed the end-to-end checks (see the top log entry). What is still open:
 
-**Rohit, in this order:**
+**Rohit:** A8: the burst p95 is 574 to 877 ms against 300 ms, and one forced CloudWatch alarm email is untested.
 
-1. **Next:** A13: the `api` and `web` images are in ECR and secrets are in SSM. Apply with `-var enable_api=true` (the agent's apply was refused as a production deploy), check `/health` and the console through the ALB, stop the task and watch it come back, then apply without the flag.
-2. Set `alert_email` in `infra/terraform/terraform.tfvars`, apply, and confirm the subscription email.
-3. A5: the curl walkthrough (create scan, upload, start, poll) while the API is on in step 1.
-4. A12 and A6: a test repository under `r7bb` with the webhook, and a GitHub token in SSM.
-5. A8: `make load` fails the 300 ms burst target on 1 vCPU (474 and 521 ms, no lost scans); waiting on Allen's answer to the asynchronous start proposal. Also one alarm email.
-6. Merge order once Allen approves: #26, then #27, and #22, then #24, then #25 (Juice Shop; A9 works, so it can deploy with the flag on).
+**Allen:** B5: the Juice Shop half, which would give an independent detection rate, and a clean-code twin of the seeded app to measure false positives. B6 is a stretch.
 
-**Allen:**
-
-1. **Next:** B3's SAST half passed on AWS on November 20 (#28 merged, image pushed, scan `COMPLETED` with 1 NEW). Still open: B3's pentest half (`scripts/push_images.sh pentest`, then the Juice Shop target, A14 on #25). The pentest Dockerfile's `VOLUME` line is in #24.
-2. Review this A2 PR, #22 (D13 allowlist) and the D15 to D21 design (S5).
-3. B4: the console against the live API once A13 is up.
-4. B5: the benchmark can use `scripts/enqueue_scan.py` as a pattern for queueing scans without the console.
-
-**Both:** update slide 3 from ARCHITECTURE.md once D15 to D21 are agreed. `make destroy` when the lab session ends for good; both buckets stay.
+**Both:** S2 a timed rehearsal of the browser-led run of show; S3 the report and slides; S4 the cost check against Learner Lab spend; S1 closes when the request-flood part of T5 is accepted. Run `make destroy` when the lab session ends for good; both buckets stay.
 
 ## Track A, Rohit
 
@@ -74,12 +62,37 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 ## Shared
 
 * [ ] **S1 Threat tests.** One test per STRIDE row (see THREAT_MODEL.md). Every row has tests now; T5's request flood still needs the A8 load test run on AWS.
-* [ ] **S2 Demo script** for the final presentation, rehearsed end to end. Draft in [DEMO.md](DEMO.md); rehearse on AWS and fill in the measured metrics.
+* [ ] **S2 Demo script** for the final presentation, rehearsed end to end. [DEMO.md](DEMO.md) has the measured metrics and the run of show; every AWS step ran on 2026-12-03, a timed run with both presenters is still open.
 * [ ] **S3 Final report and slides.** Course deliverables: public UI with a scan button, sample scan report, network diagram, security posture explanation. Drafts: network diagram in [ARCHITECTURE.md](ARCHITECTURE.md), posture in [SECURITY_POSTURE.md](SECURITY_POSTURE.md).
 * [ ] **S4 Cost check** against the 35 USD per month estimate using Learner Lab spend. Include the endpoint cost of D15 for demo sessions. Estimate in [COST.md](COST.md): about 67 USD a month if left running, about 0.085 USD per session hour with the API on (D25).
 * [ ] **S5 Settle the design together.** Allen and Rohit agree on D15 to D21 (or change them), then update slide 3 from the diagram in ARCHITECTURE.md and the README diagram. *Check: both have approved the PR that marks D15 to D21 as agreed.*
 
 ## Session log
+
+### 2026-12-03, Allen (with Claude), final test on a rebuilt stack
+
+#### Done
+
+* Rebuilt the stack in account 730335322703 from empty state (the 12-01 stack had been destroyed): `make secrets`; base apply with `enable_api=false` (94 resources); `make images` (sast, pentest, api, web); apply with the API on (17 added, 2 changed); `scripts/push_images.sh juice juice-proof`; `scripts/juice_backend.sh -auto-approve`; then registered and verified the facade as a target. `enable_private_workers` and `enable_juice_shop` were on, no NAT gateway.
+* Results on AWS:
+
+| Check | Result |
+|---|---|
+| SAST scan through the API | job RUNNING at 2 s; COMPLETED at 98 s (cold, first scan after the endpoints came up) and 37 s (rescan). 1 NEW with gate failed, then 0 NEW and 1 OPEN with gate passed. Create 80 ms, start 187 ms |
+| Pentest on our private Juice Shop | COMPLETED in 136 s, 11 NEW, none HIGH, gate passed. Rescan: 0 NEW, 11 OPEN |
+| Seeded benchmark through the deployed API | 21 of 21 seeds detected (score by file, line and CWE), 22 findings, 1 outside the seeded lines (an XSS finding on the seeded eval line). Rescan 0 NEW, 22 OPEN |
+| `make smoke` | passed: 1 NEW, then 0 NEW and 1 OPEN |
+| `make load` (20 scans), two runs | 20 of 20 completed, none lost; burst p95 877 ms (first burst after the deploy) and 574 ms, against 300 ms, so not met; poll p95 92 and 87 ms |
+
+* Console in a browser against the ALB over HTTP: sign in, upload `demo/sqli-demo.zip` in the file picker, Start scan, the list updated by itself to completed (1 new, gate failed), Findings showed the SQL injection, Suppress with a reason worked, Targets showed the target as verified, and Trends drew the live `bench-aws` scans (22 new with the gate failed, then 22 open with it passed). The only console error is a 404 for `/favicon.ico`.
+* Three snags while rebuilding, now in the DEMO.md rebuild notes: `make apply` asks for approval (use `-auto-approve`); verifying right after `juice_backend.sh` fails until ECS has replaced the old facade task; `aws s3 cp` has no `--expected-bucket-owner`, use `aws s3api put-object`.
+* Updated for this run: README status row, ARCHITECTURE status (D15 to D21 agreed and built), SECURITY_POSTURE status and gap table (D13 agreed, benchmark not independent), DEMO.md metrics, and the Next steps section here, which still described 2026-11-11.
+
+**Not yet verified:** the GitHub PR gate on this stack (no `/ush/github_token` in SSM and the webhook was not pointed at it; it was measured on 2026-12-03 on the earlier setup, see DEMO.md); a forced CloudWatch alarm email; the SNS alert email on this stack; the Trends hover tooltip; cost against Learner Lab spend (S4); register and verify of the target through the console form (done with curl, the console only showed the result).
+
+**Next for Allen:** a timed rehearsal; decide whether to leave the stack up overnight or `make destroy` (it costs about 0.115 USD an hour with private workers on).
+
+**Next for Rohit:** A8's latency target and the alarm email.
 
 ### 2026-12-03, Allen (with Claude), B4 trends view
 

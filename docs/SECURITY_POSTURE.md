@@ -4,8 +4,10 @@ What Unified Security Hub protects, how each layer is built, how we test it, and
 Written for the final report (task S3). It describes what the system does and what our tests check; it is not a
 claim that the system is secure.
 
-**Status: draft.** Nothing here has run on AWS yet. Each control below names the test that checks it in code; the
-AWS checks are listed in `docs/PROGRESS.md`.
+**Status: draft for the report.** Each control below names the test that checks it in code. The stack has run on AWS since
+2026-11-11, including a fresh rebuild on 2026-12-03 (private workers with no internet route, the reaper, one task per
+scan, target verification, the console). The AWS checks and their results are in `docs/PROGRESS.md`. Open on AWS: a forced
+CloudWatch alarm email and the request-flood part of T5.
 
 ## What we protect, and from whom
 
@@ -94,6 +96,7 @@ These are deliberate trade offs for a course project on AWS Academy Learner Lab,
 | One shared API key (D6) | Simple for a two person team | Per user sign in, for example Cognito |
 | Every Lambda and task shares `LabRole` | Learner Lab cannot create IAM roles | One least privilege role per component |
 | Console sign-in limit is per process | Eight failures per address in ten minutes; resets on restart | A shared limiter across replicas |
-| Private pentest targets are blocked (D13 open) | `validate_target_url` blocks private addresses, including our own Juice Shop | A VPC allowlist with tests |
+| Private pentest targets need an allowlist (D13, agreed) | A private target is accepted only as an IP literal inside our own private subnets; loopback, link local and metadata addresses never are | Scan public, verified targets only, with a worker security group limited to each target |
+| Juice Shop is reached by task IP (D26) | Learner Lab denies Cloud Map, so the IP changes when the task restarts and `scripts/juice_backend.sh` must be rerun | Service discovery by name |
 | DNS lookups can leave a private worker | Security groups cannot filter the VPC resolver | Route 53 Resolver DNS Firewall |
-| Not yet run on AWS | No credentials yet | The AWS checks in `docs/PROGRESS.md` |
+| The SAST benchmark is not independent | The new rules were written with the seeded app in view, and there is no clean twin, so 21 of 21 shows the rules fire on their patterns, not how they generalize or how many false positives they raise | The Juice Shop half of B5 and a clean-code twin |

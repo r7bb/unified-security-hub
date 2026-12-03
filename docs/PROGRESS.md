@@ -81,6 +81,35 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-02, Rohit (with Claude), plan for the rest of the work
+
+#### Done
+
+* Stack in Rohit's account destroyed and checked: Terraform state is empty, and no ECS cluster, Lambda, queue, table, VPC, endpoint, public IP, load balancer, ECR repo, SNS topic or alarm is left. Only the `ush-tfstate-*` and `ush-artifacts-*` buckets remain, as intended (the bootstrap script creates them).
+* Milestone 2 slides and demo script are outside the repo. The demo is recorded from Allen's lab and needs `allen/a14-no-cloud-map`.
+* No box ticked this session. A6, A8, A12, B2 to B5 and S1 to S5 stay open.
+
+**Not yet verified:** a forced CloudWatch alarm email; the B4 browser flow; the B5 Juice Shop half; A6 and A12 on a real repo.
+
+**Next for Allen, in order:**
+
+1. Review #34. Rohit built the SAST half of B5, so it needs your review and your agreement to the handoff; an author cannot approve their own PR.
+2. B5 rule fix in `workers/sast/rules/semgrep.yml`: add `$REQ.form[$KEY]` as a taint source in `ush.python.command-injection` and `ush.python.sql-injection` (the two in-scope misses), and one general rule for an uncovered class such as weak hash or pickle. Mark that seed `in_rule_scope: true` in `benchmark/expected.json` and record the before and after numbers in `benchmark/README.md`, so the change in scope is visible. Rerun `python benchmark/sast_benchmark.py`; expected 15 of 21 (71 percent). Rohit reviews.
+3. Open a PR for `allen/a14-no-cloud-map` (workaround and D26). Before review, make `juice_backend.sh` keep the other flags: it applies with only `-var juice_shop_backend`, so flags passed with `-var` and not in `terraform.tfvars` (such as `enable_api`) are turned off. Update the stale `juice-shop.ush.internal` comments. Rohit reviews.
+4. Commit and PR the B4 console polish, then run B4's check in the browser against the deployed API: sign in, upload, start, watch it complete, suppress, register and verify a target.
+5. Log the 12-01 AWS pentest run (11 findings, rescan 0 NEW) and tick B2 and B3 if their checks passed.
+6. B5 Juice Shop half: a seeded detection rate for the pentest side and a rescan with 0 NEW.
+7. Housekeeping: merge main into any local demo branch that is behind, and install `moto` in your `.venv` so `make test` runs.
+
+**Next for Rohit, in order:**
+
+1. Review Allen's B5 rule-fix, A14 and B4 PRs as they open.
+2. A6 and A12 together: a test repo under `r7bb` with the webhook and token. A PR with a seeded SQL injection gets a failing `ush/sast` status and a comment, a clean PR passes, and with the API service stopped the PR still gets its status.
+3. A8: force a CloudWatch alarm with `aws cloudwatch set-alarm-state` and time its email (the scan alert email is already verified). The p95 target (543 ms against 300) waits on Allen's answer to the asynchronous start proposal on #31; S1's T5 row stays open until it is met.
+4. Optional: `GET /api/projects` and `GET /api/targets`.
+
+**Shared:** one Learner Lab session if time allows (Rohit: A6, A12, alarm test; Allen: B4 browser flow, B5 Juice Shop half), then `make destroy`. S3 final report and slides, starting from the Milestone 2 deck; the sample scan report and slide 3 are still missing. S5: tick it and update slide 3 and the README diagram from D15 to D21. S2: rehearse and fill the measured metrics in `docs/DEMO.md`. S4: actual Learner Lab spend in `docs/COST.md`. Anything not met by the deadline goes in the report as not met, with its numbers.
+
 ### 2026-12-01, Rohit (with Claude), B5 SAST benchmark (crossover, approved by Rohit) and the alert email
 
 #### Done

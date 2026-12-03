@@ -66,9 +66,9 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 * [x] **B1 SAST worker.** Build the SAST worker using Semgrep and Gitleaks (D12 corrected by Allen; D22). Pin versions, bake rules into the image (no internet at scan time), keep the non root user and `/scratch` only writes. If you add a tool, add its parser and a test in `core/ush_core/normalize.py`. Time box the scan with `SCAN_TIMEOUT_SECONDS` (D16, default 600) and write an error envelope when it runs out. *Check: `docker run` against a sample zip with `--read-only` writes a valid envelope that `parse_envelope` reads.*
 * [ ] **B2 Pentest worker and target.** Local passive-baseline and owned-target image checks pass; private ECS deployment remains open. ZAP scan, time boxed with `SCAN_TIMEOUT_SECONDS` (D16, default 1800), recheck the target with `validate_target_url` first. Host OWASP Juice Shop as a Fargate service in the private subnet (D13, D15) and serve the verification token file. *Check: envelope with a `zap` section that `parse_zap` reads, against Juice Shop only.*
-* [ ] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest waits on #24.
+* [x] **B3 Images in ECR.** `scripts/push_images.sh sast pentest` after Rohit's A2. Run each once with `aws ecs run-task`. *Check: both reach COMPLETED through the real pipeline.* SAST half passed on AWS 2026-11-20; pentest half passed 2026-12-01 with D26 (Juice Shop by task IP).
 * [ ] **B4 Dashboard.** Next.js app in `dashboard/` (Tailwind, shadcn, TanStack Query, Zustand for the selected project and branch). Sign-in is an httpOnly cookie; the server calls C6 through `/bff`. Views: submit scan with zip upload, job list, findings with suppress, trends (open highs, mean time to remediate), target register and verify. The job page polls status as in D20 (3 s, then 10 s, then 30 s, paused in a hidden tab, stops at an end state). *Check: whole demo flow in a browser against the deployed API, no curl.*
-* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.*
+* [ ] **B5 Benchmark.** A test repo with known seeded vulnerabilities and an expected findings list, plus a Juice Shop run. Script that computes detection rate. *Check: at least 70 percent of seeded issues detected; zero NEW on a rescan of unchanged code.* SAST half (`benchmark/`): 12 of 21 seeds (57 percent) on 2026-12-01, 21 of 21 after the rule fix on 2026-12-02, but on the seeds the new rules were written against, so not an independent rate; 0 NEW on rescan. Juice Shop half open.
 * [ ] **B6 Stretch: correlation.** Map Express, Flask and Spring routes to endpoints, match SAST and Pentest by endpoint plus CWE, assign P1 to P3.
 
 ## Shared
@@ -93,6 +93,18 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Handoff for Allen:** the console can fill its project, branch and target pickers from `/bff/projects` and `/bff/targets` instead of this browser's history, which also fixes the stale-target item from the #35 review. Both return plain JSON lists, as in C6.
 
+### 2026-12-02, Rohit (with Claude), A8 asynchronous start (D27)
+
+#### Done
+
+* `POST /api/scans/{id}/start` no longer downloads and checks the zip. It confirms the upload exists with one S3 HEAD and queues the job; the SAST worker's existing archive check fails an unsafe job through the processor (`FAILED`, `errors.sast`, alert). `store.download_to` is gone. D27 records the trade-off; C6 and threat model T2 updated.
+* Start now claims the job with a conditional write before sending its message, so two concurrent starts queue it once (the second gets 409) and a failed send gives the job back; before, both could pass the status check and the second could overwrite RUNNING with QUEUED.
+* `tests/test_api_start.py`: start never downloads the zip, a missing upload is still a 400, a second start a 409, a start that loses the race sends nothing, a failed send can be retried, other S3 errors still surface. Python and security reviews: nothing blocking or high; their items are in this change.
+
+**Not yet verified:** the burst p95 with this change (`make load` on AWS), so A8 stays unticked.
+
+**Handoff for Allen:** this is the asynchronous start proposed on #31, built so it can be measured; it waits for your review. The console's start call is unchanged (same 200 and `QUEUED`); a hostile zip now shows as a `FAILED` job a few seconds later instead of a 400 from start.
+
 ### 2026-12-02, Allen (with Claude), B4 console review follow-ups
 
 #### Done
@@ -108,6 +120,54 @@ Rohit's review of #35 (approved, merged) listed follow-ups; all but one are done
 **Not yet verified:** the retry flow and the hydration-warning check in a browser; the whole flow against the deployed API (B4 stays unticked). The 50 MB limit is copied from the API default, so a changed `MAX_UPLOAD_BYTES` needs the constant updated.
 
 **Next for Allen:** run the B4 flow against a redeployed stack. **Next for Rohit:** optional `GET /api/projects` and `GET /api/targets`.
+
+### 2026-12-02, Allen (with Claude), B5 SAST rule fix
+
+#### Done
+
+* Handoff from Rohit's entry below, done. `workers/sast/rules/semgrep.yml` grows from nine to 16 rules. The Python SQL and command injection taint sources now include `$REQ.form[$KEY]`, `$REQ.json[$KEY]` and `$REQ.data`. New rules: `ush.python.unsafe-pickle`, `ush.python.weak-hash`, `ush.python.path-traversal`, `ush.python.ssrf`, `ush.javascript.xss`, `ush.javascript.open-redirect`, `ush.java.command-injection`. Messages stay static (no `$` in them).
+* Rebuilt `ush-sast:bench` (the build runs `semgrep scan --validate` on the pack) and reran `benchmark/sast_benchmark.py`: **21 of 21 detected, 100 percent** on the seeds the rules were written against (not an independent rate). 0 findings outside the seeded lines, 0 NEW on rescan. `benchmark/results.json` and `benchmark/README.md` updated; `expected.json` keeps its pre-fix `in_rule_scope` flags on purpose.
+* `USH_SAST_IMAGE=ush-sast:bench pytest tests/test_sast_image.py`: 6 passed, including the safe-code case.
+* Review fixes (Rohit, #36): the five safe patterns he listed (own pickle file, MD5 ETag with `usedforsecurity=False`, `secure_filename` path, JSON `res.send`, mapped redirect) raised findings under the first version of the rules. Pickle is now taint mode, weak-hash skips `usedforsecurity=False`, path traversal sanitizes `secure_filename` and `os.path.basename`, XSS sanitizes `Number`, `parseInt`, `parseFloat` and skips object bodies, open redirect skips lookups in a fixed map. Added `get_data`, `get_json`, `req.query[...]`, `redirect(status, url)`, `requests.get(url=...)` and `ProcessBuilder`. The safe-code case in `tests/test_sast_image.py` now holds those samples. Vulnerable variants of each class still fire; the repo's own code gives 0 findings. Not done: a YAML anchor for the shared sources (Semgrep rejects aliases), the containment-check form of path sanitizing (only `secure_filename` and `basename` clear taint), `request.stream` as a source.
+* Benchmark rate is now described as "on the seeds the rules were written against", not an independent rate.
+
+**Not yet verified:**
+
+* The new rules were written with the seeded app in view, so 100 percent shows they fire on the patterns they target, not how they generalize. False positives are measured only by five safe patterns in the image test and a scan of this repo. The Juice Shop half of B5 is still open and would give an independent number. B5 stays unticked.
+* Full local `pytest -q` could not run: the `.venv` is Python 3.15 and `pydantic-core` will not build, so `tests/test_api_*.py` fail to collect. Everything else ran: 303 passed, 9 skipped, 2 failed in `tests/test_load_test.py` and 1 error in `tests/test_webhook_lambda.py`. Those files are Track A and untouched here; I did not check whether they fail on `main` under Python 3.12. CI is the check.
+
+**Next for Allen:** Juice Shop half of B5 (needs a deployed stack); a clean-code twin of the seeded app to measure false positives.
+
+**Next for Rohit:** review this PR; it is stacked on #34, so merge #34 first.
+
+### 2026-12-02, Rohit (with Claude), plan for the rest of the work
+
+#### Done
+
+* Stack in Rohit's account destroyed and checked: Terraform state is empty, and no ECS cluster, Lambda, queue, table, VPC, endpoint, public IP, load balancer, ECR repo, SNS topic or alarm is left. Only the `ush-tfstate-*` and `ush-artifacts-*` buckets remain, as intended (the bootstrap script creates them).
+* Milestone 2 slides and demo script are outside the repo. The demo is recorded from Allen's lab and needs `allen/a14-no-cloud-map`.
+* No box ticked this session. A6, A8, A12, B2 to B5 and S1 to S5 stay open.
+
+**Not yet verified:** a forced CloudWatch alarm email; the B4 browser flow; the B5 Juice Shop half; A6 and A12 on a real repo.
+
+**Next for Allen, in order:**
+
+1. Review #34. Rohit built the SAST half of B5, so it needs your review and your agreement to the handoff; an author cannot approve their own PR.
+2. B5 rule fix, now #36 (changes requested: false positives that fail the gate, and the rate wording). The original plan, in `workers/sast/rules/semgrep.yml`: add `$REQ.form[$KEY]` as a taint source in `ush.python.command-injection` and `ush.python.sql-injection` (the two in-scope misses), and one general rule for an uncovered class such as weak hash or pickle. Mark that seed `in_rule_scope: true` in `benchmark/expected.json` and record the before and after numbers in `benchmark/README.md`, so the change in scope is visible. Rerun `python benchmark/sast_benchmark.py`; expected 15 of 21 (71 percent). Rohit reviews.
+3. Open a PR for `allen/a14-no-cloud-map` (workaround and D26). Before review, make `juice_backend.sh` keep the other flags: it applies with only `-var juice_shop_backend`, so flags passed with `-var` and not in `terraform.tfvars` (such as `enable_api`) are turned off. Update the stale `juice-shop.ush.internal` comments. Rohit reviews.
+4. B4 console polish merged as #35 (follow-ups in Rohit's review there). Run B4's check in the browser against the deployed API: sign in, upload, start, watch it complete, suppress, register and verify a target.
+5. Log the 12-01 AWS pentest run (11 findings, rescan 0 NEW) and tick B2 and B3 if their checks passed.
+6. B5 Juice Shop half: a seeded detection rate for the pentest side and a rescan with 0 NEW.
+7. Housekeeping: merge main into any local demo branch that is behind, and install `moto` in your `.venv` so `make test` runs.
+
+**Next for Rohit, in order:**
+
+1. Reviewed #35 (approved, merged) and #36 (changes requested). Review #36 again after its fixes, and the A14 PR when it opens.
+2. A6 and A12 together: a test repo under `r7bb` with the webhook and token. A PR with a seeded SQL injection gets a failing `ush/sast` status and a comment, a clean PR passes, and with the API service stopped the PR still gets its status.
+3. A8: force a CloudWatch alarm with `aws cloudwatch set-alarm-state` and time its email (the scan alert email is already verified). The p95 target (543 ms against 300) waits on Allen's answer to the asynchronous start proposal on #31; S1's T5 row stays open until it is met.
+4. Optional: `GET /api/projects` and `GET /api/targets`.
+
+**Shared:** one Learner Lab session if time allows (Rohit: A6, A12, alarm test; Allen: B4 browser flow, B5 Juice Shop half), then `make destroy`. S3 final report and slides, starting from the Milestone 2 deck; the sample scan report and slide 3 are still missing. S5: tick it and update slide 3 and the README diagram from D15 to D21. S2: rehearse and fill the measured metrics in `docs/DEMO.md`. S4: actual Learner Lab spend in `docs/COST.md`. Anything not met by the deadline goes in the report as not met, with its numbers.
 
 ### 2026-12-02, Allen (with Claude), B4 console polish
 
@@ -125,6 +185,35 @@ Rohit's review of #35 (approved, merged) listed follow-ups; all but one are done
 **Handoff for Rohit** (API, not blocking): the console cannot list projects, branches or targets because the API has no endpoint for them. `GET /api/projects` (projects and branches with a scan) and `GET /api/targets` (id, base URL, owner, verified) would let the dropdowns come from the server instead of this browser's history. Also `GET /api/scans/{job_id}` is not used by the console yet.
 
 **Next for Allen:** run the whole demo flow in the browser once the stack is up (B4), then B5's rule fix.
+
+### 2026-12-01, Rohit (with Claude), B5 SAST benchmark (crossover, approved by Rohit) and the alert email
+
+#### Done
+
+* **Alert email (A8):** `alert_email` set to Rohit's address, pipeline-only apply by Rohit, subscription confirmed. `scripts/enqueue_scan.py --project alert-check-m2` (job `6b43e0b5-0681-4793-97b3-8e51ecc5157f`): RUNNING at 4.1 s, COMPLETED at 22:38:16.8 UTC with 1 NEW and the gate failed; the processor published to SNS by 22:38:17 (run 367 ms); the email arrived at 22:38 UTC, the same minute, so at most 43 s against the 1 minute target. A forced CloudWatch alarm is not tested yet.
+* B5 is Allen's task; Rohit asked for the SAST half before Milestone 2. New `benchmark/seeded_app/` (21 seeded issues in Python, JavaScript, Java and a settings file), `benchmark/expected.json` (answer key), `benchmark/sast_benchmark.py` and `tests/test_benchmark.py` (9 tests, no Docker). Seven seeds are common issues outside the bundled rules' scope, so the rate is not circular. The two hardcoded credentials are synthetic values rendered at run time; nothing secret-shaped is committed.
+* Result with the real image (local arm64 build of `workers/sast/Dockerfile`, Semgrep 1.183.0, Gitleaks 8.30.1), twice with the same outcome: **12 of 21 detected, 57 percent, against the 70 percent target.** In the rules' scope 12 of 14 (86 percent); outside it 0 of 7. Rescan of unchanged code: 0 NEW. No finding outside the seeded lines. `benchmark/results.json` has the per-seed detail.
+
+**Not yet verified:** the benchmark through the deployed API (it runs the image locally), and B5's Juice Shop half. B5 stays unticked.
+
+**Next for Rohit:** force a CloudWatch alarm (`aws cloudwatch set-alarm-state`) and confirm its email; A8's latency target stays open.
+
+**Handoff for Allen:** both in-scope misses are a taint-source gap in `workers/sast/rules/semgrep.yml`: `ush.python.command-injection` and `ush.python.sql-injection` list `$REQ.form.get(...)` but not `$REQ.form[$KEY]` (nor `$REQ.data`, `$REQ.json[...]`). Reaching 70 percent also needs rules for classes the pack does not cover yet; even with every in-scope seed found the rate is 14 of 21 (67 percent). Rerun `python benchmark/sast_benchmark.py` after a rule change.
+
+### 2026-12-01, Allen (with Claude), B2 and B3 on AWS without Cloud Map
+
+#### Done
+
+* Deployed the whole stack in Allen's own lab account (730335322703): `make state`, `make secrets`, `terraform apply` with `enable_api`, `enable_private_workers` and `enable_juice_shop` (105 resources), then pushed the six images. Destroyed afterwards (the first destroy timed out on the interface endpoints; the second finished).
+* **Learner Lab denies Cloud Map** (`servicediscovery:CreatePrivateDnsNamespace`), so #25's Juice Shop could not be created. D26 replaces the name with Juice Shop's task IP: `juice_shop_backend` variable and `scripts/juice_backend.sh`. This touches Track A files (`infra/terraform/`, `scripts/`); Rohit, please review.
+* Ran on AWS: a SAST scan through the API (QUEUED, RUNNING at 3 s, COMPLETED at 37 s and 96 s on two runs, gate failed on the seeded SQL injection); registered the facade's private IP through `/api/targets`, wrote the proof, `verify` returned `verified: true`; a pentest scan completed in about 150 s with 11 NEW findings (5 MEDIUM, 5 LOW, 1 INFO), gate passed.
+* Burst of 20 scans (`make load`): 20 of 20 COMPLETED, none lost, p95 543 ms against the 300 ms limit (fail, A8 stays open).
+* **Cost:** the session ran with the API (about 0.085 USD an hour, D25), the private-worker endpoints (about 0.03 USD an hour) and Juice Shop (about 0.04 USD an hour, with no Cloud Map charge now).
+
+**Not yet verified:** the GitHub PR gate and webhook (A6, A12), the console in a browser (B4), a crashed or hung worker on AWS (A7), the alert email (A8), and that a SAST task cannot reach github.com (A9). Gitleaks found nothing in my fake keys.
+
+**Next for Allen:** answer Rohit's asynchronous start proposal on #31 (the 300 ms target); B4 against the live API.
+**Next for Rohit:** review the Cloud Map change; A6 and A12 on AWS.
 
 ### 2026-11-22, Allen (with Claude), review of Rohit's open PRs and #24 sync
 

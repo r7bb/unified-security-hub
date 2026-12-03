@@ -2,11 +2,10 @@
 
 import json
 import logging
-import shutil
 import time
 import uuid
-from datetime import datetime, timezone
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 import boto3
@@ -121,6 +120,41 @@ def set_job_status(job_id: str, status: str) -> None:
                      ExpressionAttributeValues={":s": status, ":u": now()})
 
 
+class JobNotAwaiting(Exception):
+    """The job is no longer waiting for its upload: another start claimed it first."""
+
+
+def _move_status(job_id: str, before: str, after: str) -> None:
+    """Change the job's status only if it is still `before`. Raises JobNotAwaiting otherwise."""
+    try:
+        jobs.update_item(Key={"job_id": job_id}, UpdateExpression="SET #s = :a, updated_at = :u",
+                         ConditionExpression="#s = :b", ExpressionAttributeNames={"#s": "status"},
+                         ExpressionAttributeValues={":a": after, ":b": before, ":u": now()})
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise JobNotAwaiting(job_id) from exc
+        raise
+
+
+def claim_start(job_id: str) -> None:
+    _move_status(job_id, "AWAITING_UPLOAD", "QUEUED")
+
+
+def start_job(job: dict) -> None:
+    """Claim the job, then send its scan message, so two concurrent starts queue it once."""
+    claim_start(job["job_id"])
+    try:
+        _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
+    except Exception:
+        try:
+            _move_status(job["job_id"], "QUEUED", "AWAITING_UPLOAD")  # give it back so the start can be retried
+        except Exception as give_back_error:
+            # The reaper ends a scan left QUEUED past the queue limit (A7); the send error is what the caller needs.
+            log.warning("job %s could not be given back after a failed send: %s", job["job_id"],
+                        type(give_back_error).__name__)
+        raise
+
+
 def enqueue(job: dict) -> None:
     _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
     set_job_status(job["job_id"], "QUEUED")
@@ -145,21 +179,18 @@ class SourceMissing(Exception):
     """No object at this key: the upload never happened or has expired."""
 
 
-# get_object streams the zip in one request. download_file adds a HEAD and a transfer thread pool per call, which
-# costs about 2.5 times the CPU and made a burst of starts wait on the API task's half vCPU (A8).
-COPY_CHUNK_BYTES = 1024 * 1024
+def source_uploaded(key: str) -> None:
+    """Raise SourceMissing unless an object exists at key. A HEAD request, so start never downloads the zip (D27).
 
-
-def download_to(key: str, path: str) -> None:
-    """Write the object at key to path. Raises SourceMissing only when the object does not exist."""
+    S3 answers a HEAD for a missing key with 404 only when the caller may list the bucket (LabRole may); otherwise
+    with 403, which surfaces as a server error rather than as "not uploaded".
+    """
     try:
-        body = _s3.get_object(Bucket=settings.bucket, Key=key)["Body"]
+        _s3.head_object(Bucket=settings.bucket, Key=key)
     except ClientError as exc:
         if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
             raise SourceMissing(key) from exc
         raise
-    with body, open(path, "wb") as out:
-        shutil.copyfileobj(body, out, COPY_CHUNK_BYTES)
 
 
 def upload_file(path: str, key: str) -> None:

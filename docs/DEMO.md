@@ -54,9 +54,9 @@ Measure these during rehearsal and fill in the last column. Quote only numbers w
 | Metric | Target | How we measure it | Measured |
 |---|---|---|---|
 | Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s) |
-| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | Not measured yet (A6) |
+| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | 1 min 10 s, 3 min 23 s and 4 min 13 s on three PRs (December 3, `all3n2601/ush-pr-gate-test`, public workers, no Juice Shop); the slower two are close to the limit |
 | Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | 60 of 60 over three runs, none lost (November 19) |
-| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. The asynchronous start (D27, #39) is not measured yet |
+| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. With the asynchronous start (D27, #39), December 3: 956 ms on the first burst after a deploy, then 483 and 478 ms warm, 20 of 20 completed each time. Not met. The load balancer's own response time for the burst was about 365 ms at p95, so the API is above 300 ms by itself (the rest is this laptop and the network) |
 | Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | SAST: 12 of 21 (57 percent) with the original rules (December 1); 21 of 21 after the rule fix (December 2), but on the seeds those rules were written against, so not an independent rate. Pentest half not measured |
 | New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11); B5 benchmark rescan 0 NEW (December 1 and 2) |
 | Finished scan to alert email | 1 min or less | job `updated_at` to the email time | 43 s or less: scan completed 22:38:16.8 UTC, email in the same minute (December 1) |

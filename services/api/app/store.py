@@ -2,7 +2,9 @@
 
 import json
 import logging
+import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -34,6 +36,7 @@ def new_job(*, project: str, branch: str, scan_types: list[str], requester: str,
     item = new_job_item(job_id=str(uuid.uuid4()), project=project, branch=branch, scan_types=scan_types,
                         requester=requester, source=source, status=status, created_at=now(), **extra)
     jobs.put_item(Item=item)
+    _forget("projects")
     return item
 
 
@@ -46,6 +49,69 @@ def list_jobs(project: str, branch: str, limit: int = 50) -> list[dict]:
                       KeyConditionExpression=Key("project_branch").eq(f"{project}#{branch}"),
                       ScanIndexForward=False, Limit=limit)
     return resp["Items"]
+
+
+# Listings scan a whole table, so they read at most MAX_LIST_PAGES pages of LIST_PAGE_SIZE items (10,000 items).
+LIST_PAGE_SIZE = 500
+MAX_LIST_PAGES = 20
+
+
+def _scan(table: Any, fields: list[str]) -> list[dict]:
+    """Read only these fields from every item, up to the page bound. Logs when the bound cuts the listing short."""
+    names = {f"#f{i}": field for i, field in enumerate(fields)}
+    kwargs: dict[str, Any] = {"ProjectionExpression": ", ".join(names), "ExpressionAttributeNames": names,
+                              "Limit": LIST_PAGE_SIZE}
+    items: list[dict] = []
+    for _ in range(MAX_LIST_PAGES):
+        page = table.scan(**kwargs)
+        items.extend(page["Items"])
+        if "LastEvaluatedKey" not in page:
+            return items
+        kwargs = {**kwargs, "ExclusiveStartKey": page["LastEvaluatedKey"]}
+    log.warning("listing %s stopped after %d pages (%d items)", table.name, MAX_LIST_PAGES, len(items))
+    return items
+
+
+# The console asks for these on every page load. A short cache keeps that from scanning a table each time (T5);
+# the API's own writes clear it, so a target or project it just created shows at once.
+LIST_CACHE_SECONDS = 15
+_list_cache: dict[str, tuple[float, list[dict]]] = {}
+
+
+def _cached(name: str, load: Callable[[], list[dict]]) -> list[dict]:
+    hit = _list_cache.get(name)
+    if hit and time.monotonic() - hit[0] < LIST_CACHE_SECONDS:
+        return hit[1]
+    value = load()
+    _list_cache[name] = (time.monotonic(), value)
+    return value
+
+
+def _forget(name: str) -> None:
+    _list_cache.pop(name, None)
+
+
+def _load_projects() -> list[dict]:
+    branches: dict[str, set[str]] = {}
+    for item in _scan(jobs, ["project", "branch"]):
+        if "project" in item and "branch" in item:  # every job has both; skip a hand-written item without them
+            branches.setdefault(item["project"], set()).add(item["branch"])
+    return [{"project": p, "branches": sorted(b)} for p, b in sorted(branches.items())]
+
+
+def list_projects() -> list[dict]:
+    """Each project that has a job, with the branches it was scanned on, both sorted."""
+    return _cached("projects", _load_projects)
+
+
+# The token is the ownership proof, so a listing never reads it (threat model: target ownership).
+TARGET_LIST_FIELDS = ["target_id", "base_url", "owner", "verified", "created_at", "verified_at"]
+
+
+def list_targets() -> list[dict]:
+    """Registered targets without their tokens, newest first."""
+    return _cached("targets", lambda: sorted(_scan(targets, TARGET_LIST_FIELDS),
+                                             key=lambda t: t.get("created_at", ""), reverse=True))
 
 
 def set_job_status(job_id: str, status: str) -> None:
@@ -163,6 +229,7 @@ def suppress_finding(project: str, branch: str, fp: str, reason: str, requester:
 
 def put_target(item: dict) -> None:
     targets.put_item(Item=item)
+    _forget("targets")
 
 
 def get_target(target_id: str) -> dict | None:
@@ -172,3 +239,4 @@ def get_target(target_id: str) -> dict | None:
 def mark_target_verified(target_id: str) -> None:
     targets.update_item(Key={"target_id": target_id}, UpdateExpression="SET verified = :v, verified_at = :t",
                         ExpressionAttributeValues={":v": True, ":t": now()})
+    _forget("targets")

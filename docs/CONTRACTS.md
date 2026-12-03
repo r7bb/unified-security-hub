@@ -105,8 +105,10 @@ All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If t
 | `POST /api/scans/{id}/start` | after the browser upload; checks the upload exists (400 if not, 409 if already started) and queues the job at once. The SAST worker checks the archive; an unsafe one ends the job `FAILED` with `errors.sast` "Source archive failed safety validation" (D27) |
 | `GET /api/scans/{id}` | job item plus `report_links` (expire in 15 min) |
 | `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
+| `GET /api/projects` | `[{project, branches}]`: each project with a job, and the branches it was scanned on, both sorted. Reads at most 10,000 jobs. Cached 15 s per API task; the task's own writes clear it, so with more than one task another task can be up to 15 s behind |
 | `GET /api/findings?project=&branch=&status=` | findings for a branch |
 | `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` (`requester` must not be blank; 422 otherwise) |
 | `POST /api/targets` | body `base_url, owner`. A target in our private subnets (D13) must be an IP address, not a name. Returns `target_id`, `token` and where to serve it |
+| `GET /api/targets` | `[{target_id, base_url, owner, verified, created_at, verified_at?}]`, newest first. Never the `token`. Reads at most 10,000 targets |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
 | `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

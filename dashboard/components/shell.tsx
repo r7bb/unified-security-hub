@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Combobox } from "@/components/ui/combobox";
+import { useProjects } from "@/features/catalog/queries";
+import { branchOptions, projectOptions } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import { useSelection } from "@/stores/selection";
 
@@ -24,7 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const setBranch = useSelection((state) => state.setBranch);
   const recentProjects = useSelection((state) => state.recentProjects);
   const recentBranches = useSelection((state) => state.recentBranches);
-  const branchOptions = Array.from(new Set([...(recentBranches ?? []), "main", "master", "develop"]));
+  const projects = useProjects();
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
@@ -79,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
             label="Project"
             value={project}
             onChange={setProject}
-            options={recentProjects ?? []}
+            options={projectOptions(projects.data, recentProjects)}
             placeholder="owner/repo"
             icon={<FolderGit2 className="h-4 w-4" aria-hidden />}
             className="w-60"
@@ -88,7 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
             label="Branch"
             value={branch}
             onChange={setBranch}
-            options={branchOptions}
+            options={branchOptions(projects.data, project, recentBranches)}
             icon={<GitBranch className="h-4 w-4" aria-hidden />}
             className="w-44"
           />

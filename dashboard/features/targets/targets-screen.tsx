@@ -1,7 +1,6 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,17 +11,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
+import { useTargetList } from "@/features/catalog/queries";
+import { QueryNotice } from "@/features/query-notice";
 import { hub, type TargetCreated } from "@/lib/api/client";
 import { useSelection } from "@/stores/selection";
-import { useTargets } from "@/stores/targets";
 
 export function TargetsScreen() {
   const requester = useSelection((state) => state.requester);
   const setRequester = useSelection((state) => state.setRequester);
-  const { targets, save, markVerified, remove } = useTargets();
+  const queryClient = useQueryClient();
+  const targets = useTargetList();
   const [baseUrl, setBaseUrl] = useState("");
   const [created, setCreated] = useState<TargetCreated | null>(null);
-  const [manualId, setManualId] = useState("");
   const [messages, setMessages] = useState<Record<string, string>>({});
 
   const register = useMutation({
@@ -31,7 +31,7 @@ export function TargetsScreen() {
     onSuccess: (result) => {
       setCreated(result);
       setBaseUrl("");
-      save({ id: result.target_id, baseUrl: result.base_url || baseUrl.trim(), owner: requester, verified: false });
+      void queryClient.invalidateQueries({ queryKey: ["targets"] });
     },
   });
 
@@ -42,10 +42,7 @@ export function TargetsScreen() {
         setMessages((current) => ({ ...current, [id]: "The token was not found at that address yet." }));
         return;
       }
-      if (!useTargets.getState().targets.some((item) => item.id === id)) {
-        save({ id, baseUrl: "Registered elsewhere", owner: "", verified: true });
-      }
-      markVerified(id);
+      void queryClient.invalidateQueries({ queryKey: ["targets"] });
       setMessages((current) => ({ ...current, [id]: "Verified. You can scan this target now." }));
     },
     onError: (error: Error, id) => setMessages((current) => ({ ...current, [id]: error.message })),
@@ -101,74 +98,47 @@ export function TargetsScreen() {
           <span className="grid h-6 w-6 place-items-center rounded-full bg-tide text-xs text-white">2</span>
           Verify ownership
         </h2>
-        {targets.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">Targets you register in this browser appear here, ready to verify.</p>
-        ) : (
-          <>
-          <p className="mt-3 text-xs text-muted">
-            Saved in this browser only. If the stack was redeployed, a target below may no longer exist: forget it and register again.
-          </p>
+        <div className="mt-3">
+          <QueryNotice
+            isLoading={targets.isLoading}
+            error={targets.error}
+            empty={targets.data?.length === 0}
+            emptyText="No targets registered yet. Register one above."
+          />
+        </div>
+        {targets.data && targets.data.length > 0 ? (
           <ul className="mt-3 divide-y divide-line">
-            {targets.map((target) => (
-              <li key={target.id} className="grid gap-1.5 py-3">
+            {targets.data.map((target) => (
+              <li key={target.target_id} className="grid gap-1.5 py-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{target.baseUrl}</p>
+                    <p className="truncate text-sm font-medium">{target.base_url}</p>
                     <p className="flex items-center gap-1 font-mono text-xs text-muted">
-                      {target.id.slice(0, 8)}
-                      <CopyButton value={target.id} label="Copy target id" />
+                      {target.target_id.slice(0, 8)}
+                      <CopyButton value={target.target_id} label="Copy target id" />
                       {target.owner ? <span className="font-sans">, owner {target.owner}</span> : null}
                     </p>
                   </div>
                   <Badge value={target.verified ? "COMPLETED" : "QUEUED"} label={target.verified ? "verified" : "not verified"} />
                   {!target.verified ? (
-                    <Button size="sm" disabled={verify.isPending && verify.variables === target.id} onClick={() => verify.mutate(target.id)}>
-                      {verify.isPending && verify.variables === target.id ? "Checking" : "Verify"}
+                    <Button
+                      size="sm"
+                      disabled={verify.isPending && verify.variables === target.target_id}
+                      onClick={() => verify.mutate(target.target_id)}
+                    >
+                      {verify.isPending && verify.variables === target.target_id ? "Checking" : "Verify"}
                     </Button>
                   ) : null}
-                  <button
-                    type="button"
-                    aria-label={`Forget ${target.baseUrl}`}
-                    title="Forget in this browser"
-                    className="rounded p-1.5 text-muted hover:bg-canvas hover:text-signal"
-                    onClick={() => remove(target.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
                 </div>
-                {messages[target.id] ? (
+                {messages[target.target_id] ? (
                   <p className="text-sm" role="status">
-                    {messages[target.id]}
+                    {messages[target.target_id]}
                   </p>
                 ) : null}
               </li>
             ))}
           </ul>
-          </>
-        )}
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer font-medium text-tide">Verify a target registered elsewhere</summary>
-          <form
-            className="mt-3 flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              verify.mutate(manualId.trim());
-            }}
-          >
-            <Field className="min-w-0 flex-1">
-              <Label htmlFor="target-id">Target id</Label>
-              <Input id="target-id" value={manualId} onChange={(event) => setManualId(event.target.value)} required />
-            </Field>
-            <Button type="submit" variant="outline" disabled={verify.isPending}>
-              Verify
-            </Button>
-          </form>
-          {manualId.trim() && messages[manualId.trim()] ? (
-            <p className="mt-2" role="status">
-              {messages[manualId.trim()]}
-            </p>
-          ) : null}
-        </details>
+        ) : null}
       </Panel>
     </div>
   );

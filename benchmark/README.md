@@ -1,7 +1,7 @@
 # Benchmark (task B5)
 
 Owner: Allen (Track B). The SAST half below was built by Rohit with Claude on 2026-12-01, with Rohit's approval,
-to measure the proposal's detection target before Milestone 2. The pentest half (Juice Shop) is still open.
+to measure the proposal's detection target before Milestone 2. The pentest half (Juice Shop) is below.
 
 ## SAST detection rate
 
@@ -73,3 +73,34 @@ Allen (with Claude) extended `workers/sast/rules/semgrep.yml` from nine to 16 ru
 Limit: **21 of 21 is the rate on the seeds the rules were written against, not an independent detection rate.** The
 safe samples above are five patterns, not a false-positive rate. A held-out number needs new seeds written without
 looking at the rules, or the Juice Shop half of B5.
+
+## Pentest detection rate
+
+The ZAP baseline scans four fixed paths of our Juice Shop through the verification facade, and it is passive: it reads
+responses and sends no attack. So the answer key (`pentest_expected.json`) lists only the issues a passive scan can see
+on those paths, written from direct inspection (`curl` on a local copy of the pinned Juice Shop image and of the
+facade), not from ZAP's output. Each entry names its rule, endpoint, the component that produces it (Juice Shop or our
+facade) and the observation it rests on. Two rules (10020 and 10021) are listed as must-not-report, because every
+response already carries `X-Frame-Options` and `X-Content-Type-Options`.
+
+```bash
+python benchmark/pentest_benchmark.py --findings benchmark/pentest_findings.json --out benchmark/pentest_results.json
+```
+
+Result on AWS, 2026-12-02 (scan 766d70d5, `pentest_findings.json`; `pentest_results.json`):
+
+| | Issues | Detected | Rate |
+|---|---|---|---|
+| All | 12 | 11 | 92% (target 70%, met) |
+| Juice Shop's own | 8 | 7 | 88% |
+| Added by our facade | 4 | 4 | 100% |
+
+* Missed: Unix timestamp disclosure on `/rest/products/search`. The response holds the same two 10-digit integers as
+  `/api/Products/`, where ZAP did report it. The rule may apply its own time window or report once per body.
+* Rescan of the unchanged target (edfa18ad): **0 NEW**, 11 OPEN, gate passed. No must-not-report rule appeared.
+* The four "Server leaks version" findings are our facade's, not Juice Shop's: the facade sends
+  `Server: BaseHTTP/0.6 Python/3.12.16`. Removing that header would drop them from the scan and from the key.
+
+Limits: **the key was written after the first scan had run**, so this checks that the baseline reports what is
+observable on four paths. It is not a blind measurement, and it says nothing about SQL injection, XSS or the rest of
+Juice Shop's challenges, which a passive baseline cannot detect. Twelve issues is also a small sample.

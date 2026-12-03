@@ -7,7 +7,6 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
 import { Dropzone } from "@/components/ui/dropzone";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -15,13 +14,14 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
+import { useTargetList } from "@/features/catalog/queries";
+import { JobDetails, typeLabel } from "@/features/scans/job-details";
 import { QueryNotice } from "@/features/query-notice";
 import { hub, type Job, type ScanCreated } from "@/lib/api/client";
-import { formatTime, isHttps, shortId } from "@/lib/format";
+import { formatTime, shortId } from "@/lib/format";
 import { pollInterval } from "@/lib/polling";
 import { cn } from "@/lib/utils";
 import { useSelection } from "@/stores/selection";
-import { useTargets } from "@/stores/targets";
 
 async function uploadZip(created: ScanCreated, file: File) {
   if (!created.upload) return;
@@ -35,73 +35,14 @@ async function uploadZip(created: ScanCreated, file: File) {
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-const typeLabel: Record<string, string> = { sast: "Source code", pentest: "Pentest" };
-
-function JobDetails({ job }: { job: Job }) {
-  const results = Object.entries(job.results ?? {});
-  const errors = Object.entries(job.errors ?? {});
-  const links = Object.entries(job.report_links ?? {});
-  return (
-    <div className="grid gap-3 border-t border-line bg-canvas/50 px-4 py-3 text-sm">
-      <p className="flex items-center gap-1 font-mono text-xs text-muted">
-        {job.job_id}
-        <CopyButton value={job.job_id} label="Copy job id" />
-      </p>
-      {results.map(([type, result]) => (
-        <div key={type} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="w-24 font-medium">{typeLabel[type] ?? type}</span>
-          {Object.entries(result.counts ?? {}).map(([name, count]) => (
-            <span key={name} className="text-muted">
-              <span className="font-medium text-ink">{count}</span> {name.toLowerCase()}
-            </span>
-          ))}
-          {result.gate_passed !== undefined ? (
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                result.gate_passed ? "bg-moss-tint text-moss" : "bg-signal-tint text-signal",
-              )}
-            >
-              {result.gate_passed ? "Gate passed" : "Gate failed"}
-            </span>
-          ) : null}
-        </div>
-      ))}
-      {errors.map(([type, text]) => (
-        <p key={type} className="text-signal">
-          {typeLabel[type] ?? type}: {text}
-        </p>
-      ))}
-      {links.length > 0 ? (
-        <p className="flex flex-wrap gap-3">
-          {links
-            .filter(([, href]) => isHttps(href))
-            .map(([name, href]) => (
-            <a key={name} href={href} className="font-medium text-tide underline-offset-2 hover:underline" target="_blank" rel="noreferrer">
-              Download {name.toLowerCase()} report
-            </a>
-          ))}
-        </p>
-      ) : null}
-      {results.length === 0 && errors.length === 0 ? (
-        <p className="text-muted">No results yet. This list refreshes by itself until the scan ends.</p>
-      ) : (
-        <Link href="/findings" className="w-fit font-medium text-tide underline-offset-2 hover:underline">
-          View findings
-        </Link>
-      )}
-    </div>
-  );
-}
-
 export function ScansScreen() {
   const project = useSelection((state) => state.project);
   const branch = useSelection((state) => state.branch);
   const requester = useSelection((state) => state.requester);
   const setRequester = useSelection((state) => state.setRequester);
   const remember = useSelection((state) => state.remember);
-  const targets = useTargets((state) => state.targets);
-  const verified = targets.filter((target) => target.verified);
+  const targets = useTargetList();
+  const verified = (targets.data ?? []).filter((target) => target.verified);
   const [targetId, setTargetId] = useState("");
   const [sast, setSast] = useState(true);
   const [pentest, setPentest] = useState(false);
@@ -154,6 +95,7 @@ export function ScansScreen() {
       setFile(null);
       setMessage(`Scan ${shortId(created.job_id)} is queued. Its status updates below.`);
       await queryClient.invalidateQueries({ queryKey: ["scans", project, branch] });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error: Error) => {
       setMessage(error.message);
@@ -216,18 +158,18 @@ export function ScansScreen() {
                     <Select id="target" value={targetId} onChange={(event) => setTargetId(event.target.value)} required>
                       <option value="">Choose a verified target</option>
                       {verified.map((target) => (
-                        <option key={target.id} value={target.id}>
-                          {target.baseUrl} ({target.owner})
+                        <option key={target.target_id} value={target.target_id}>
+                          {target.base_url} ({target.owner})
                         </option>
                       ))}
                     </Select>
-                    <p className="text-xs text-muted">Saved in this browser. After a redeploy, register and verify the target again.</p>
                   </>
                 ) : (
                   <>
                     <Input id="target" value={targetId} onChange={(event) => setTargetId(event.target.value)} placeholder="Target id" required />
                     <p className="text-xs text-muted">
-                      No verified targets saved in this browser. <Link href="/targets" className="font-medium text-tide hover:underline">Register one</Link> first.
+                      {targets.error ? "The target list could not be loaded." : "No verified targets yet."}{" "}
+                      <Link href="/targets" className="font-medium text-tide hover:underline">Register one</Link> first.
                     </p>
                   </>
                 )}

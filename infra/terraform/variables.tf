@@ -132,6 +132,11 @@ variable "juice_shop_backend" {
   description = "host:port the Juice Shop facade forwards to. Learner Lab denies Cloud Map, so scripts/juice_backend.sh sets this to the Juice Shop task's private IP and port 3001 after the first apply."
   type        = string
   default     = "127.0.0.1:3001"
+
+  validation {
+    condition     = can(regex("^(127\\.0\\.0\\.1|10\\.20\\.[0-9]{1,3}\\.[0-9]{1,3}):[0-9]{1,5}$", var.juice_shop_backend))
+    error_message = "juice_shop_backend must be host:port with a private IP in our VPC (10.20.0.0/16) or 127.0.0.1."
+  }
 }
 
 # Extra browser origins allowed to upload to the artifacts bucket, besides the console behind the ALB.

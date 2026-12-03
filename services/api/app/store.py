@@ -1,7 +1,6 @@
 """Thin AWS data access layer. Keep boto3 calls here, not in routes."""
 
 import json
-import shutil
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -76,21 +75,14 @@ class SourceMissing(Exception):
     """No object at this key: the upload never happened or has expired."""
 
 
-# get_object streams the zip in one request. download_file adds a HEAD and a transfer thread pool per call, which
-# costs about 2.5 times the CPU and made a burst of starts wait on the API task's half vCPU (A8).
-COPY_CHUNK_BYTES = 1024 * 1024
-
-
-def download_to(key: str, path: str) -> None:
-    """Write the object at key to path. Raises SourceMissing only when the object does not exist."""
+def source_uploaded(key: str) -> None:
+    """Raise SourceMissing unless an object exists at key. A HEAD request, so start never downloads the zip (D27)."""
     try:
-        body = _s3.get_object(Bucket=settings.bucket, Key=key)["Body"]
+        _s3.head_object(Bucket=settings.bucket, Key=key)
     except ClientError as exc:
         if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
             raise SourceMissing(key) from exc
         raise
-    with body, open(path, "wb") as out:
-        shutil.copyfileobj(body, out, COPY_CHUNK_BYTES)
 
 
 def upload_file(path: str, key: str) -> None:

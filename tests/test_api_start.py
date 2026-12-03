@@ -1,4 +1,7 @@
-"""Starting a dashboard scan: the uploaded zip is checked before the job is queued, and nothing else starts it."""
+"""Starting a dashboard scan: the upload must exist, then the job is queued at once (D27).
+
+The SAST worker checks the archive (`safe_extract_or_clean`), so start does not download it.
+"""
 
 import io
 import json
@@ -77,17 +80,18 @@ def test_start_before_the_upload_is_a_400_and_queues_nothing(aws):
     assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
 
 
-def test_a_hostile_zip_fails_the_job_and_queues_nothing(aws):
-    s3, sqs, queue_url = aws
+def test_start_does_not_download_the_zip(aws, monkeypatch):
+    """Downloading and checking every zip in the request is what made a burst of starts slow (A8, D25)."""
+    s3, _, _ = aws
     job = _awaiting_job()
     s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip("../escape.py"))
 
-    with pytest.raises(HTTPException) as exc:
-        scans.start_scan(job["job_id"])
+    def no_download(**_kwargs):
+        raise AssertionError("start must not download the source zip")
 
-    assert exc.value.status_code == 400 and "rejected archive" in exc.value.detail
-    assert _status(job["job_id"]) == "FAILED"
-    assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
+    monkeypatch.setattr(store._s3, "get_object", no_download)
+    monkeypatch.setattr(store._s3, "download_file", no_download)
+    assert scans.start_scan(job["job_id"])["status"] == "QUEUED"
 
 
 def test_a_job_can_only_be_started_once(aws):
@@ -115,8 +119,8 @@ def test_other_storage_errors_are_not_reported_as_a_missing_upload(aws, monkeypa
     job = _awaiting_job()
 
     def denied(**_kwargs):
-        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "GetObject")
+        raise ClientError({"Error": {"Code": "403", "Message": "Forbidden"}}, "HeadObject")
 
-    monkeypatch.setattr(store._s3, "get_object", denied)
+    monkeypatch.setattr(store._s3, "head_object", denied)
     with pytest.raises(ClientError):
         scans.start_scan(job["job_id"])

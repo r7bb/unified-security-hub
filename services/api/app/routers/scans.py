@@ -1,9 +1,5 @@
-import os
-import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException
-
-from ush_core.safe_zip import UnsafeArchiveError, validate_zip
 
 from .. import store
 from ..deps import require_api_key
@@ -45,22 +41,16 @@ def create_scan(req: ScanRequest):
 
 @router.post("/api/scans/{job_id}/start")
 def start_scan(job_id: str):
+    """Queue an uploaded job at once. The SAST worker checks the archive and fails the job if it is unsafe (D27)."""
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(404, "job not found")
     if job["status"] != "AWAITING_UPLOAD":
         raise HTTPException(409, f"job is {job['status']}")
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "source.zip")
-        try:
-            store.download_to(job["source_key"], path)
-        except store.SourceMissing as exc:
-            raise HTTPException(400, "source.zip has not been uploaded yet") from exc
-        try:
-            validate_zip(path)
-        except UnsafeArchiveError as exc:
-            store.set_job_status(job_id, "FAILED")
-            raise HTTPException(400, f"rejected archive: {exc}") from exc
+    try:
+        store.source_uploaded(job["source_key"])
+    except store.SourceMissing as exc:
+        raise HTTPException(400, "source.zip has not been uploaded yet") from exc
     store.enqueue(job)
     return {"job_id": job_id, "status": "QUEUED"}
 

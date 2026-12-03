@@ -134,8 +134,8 @@ variable "juice_shop_backend" {
   default     = "127.0.0.1:3001"
 
   validation {
-    condition     = can(regex("^(127\\.0\\.0\\.1|10\\.20\\.[0-9]{1,3}\\.[0-9]{1,3}):[0-9]{1,5}$", var.juice_shop_backend))
-    error_message = "juice_shop_backend must be host:port with a private IP in our VPC (10.20.0.0/16) or 127.0.0.1."
+    condition     = can(regex("^(127\\.0\\.0\\.1|10\\.20\\.1[01]\\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])):3001$", var.juice_shop_backend))
+    error_message = "juice_shop_backend must be <ip>:3001 with an IP in our private subnets (10.20.10.0/24, 10.20.11.0/24) or 127.0.0.1."
   }
 }
 

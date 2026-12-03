@@ -63,6 +63,9 @@ resource "aws_vpc_security_group_ingress_rule" "juice_proof" {
   to_port                      = 3000
 }
 
+# Keep this rule referencing the Juice Shop security group, never a CIDR. The facade forwards to an IP (D26); after a
+# restart that IP can belong to another host, and only this reference makes the facade fail closed instead of sending
+# scanner traffic to a host we did not verify (D13, T6).
 resource "aws_vpc_security_group_egress_rule" "facade_to_juice_shop" {
   count                        = local.juice_shop
   security_group_id            = aws_security_group.juice_proof[0].id

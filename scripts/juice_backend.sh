@@ -18,8 +18,8 @@ if [ -z "$TASK" ] || [ "$TASK" = None ]; then
 fi
 IP="$(aws ecs describe-tasks --region "$REGION" --cluster "$CLUSTER" --tasks "$TASK" \
   --query "tasks[0].attachments[0].details[?name=='privateIPv4Address'].value | [0]" --output text)"
-if ! [[ "$IP" =~ ^10\.20\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
-  echo "unexpected Juice Shop address '$IP': expected a private IP in the 10.20.0.0/16 VPC (D15)" >&2
+if ! [[ "$IP" =~ ^10\.20\.1[01]\.([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$ ]]; then
+  echo "unexpected Juice Shop address '$IP': expected an IP in our private subnets 10.20.10.0/24 or 10.20.11.0/24" >&2
   exit 1
 fi
 echo "Juice Shop task is at $IP:3001"

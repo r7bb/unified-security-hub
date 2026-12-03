@@ -93,6 +93,22 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 **Handoff for Allen:** the console can fill its project, branch and target pickers from `/bff/projects` and `/bff/targets` instead of this browser's history, which also fixes the stale-target item from the #35 review. Both return plain JSON lists, as in C6.
 
+### 2026-12-02, Allen (with Claude), B4 console review follow-ups
+
+#### Done
+
+Rohit's review of #35 (approved, merged) listed follow-ups; all but one are done in `dashboard/`.
+
+* **Polling:** `lib/polling.ts` now keys the D20 schedule on the age of the newest unfinished job (3 s for 30 s, 10 s until 130 s, then 30 s), so a new scan on the same project and branch starts at 3 s again. An `AWAITING_UPLOAD` job older than 15 minutes no longer keeps the list polling.
+* **Failed upload:** the S3 status is shown, the job is kept, and Start scan becomes Retry upload against the same job, with a Discard link. Zips over 50 MB (the API default `MAX_UPLOAD_BYTES`) are refused before a job is created.
+* Ids are URL-encoded in the verify and start paths; only `https:` report links render; the findings list waits for a branch and clears the previous suppress error when the dialog opens.
+* Saved targets carry a note that they live in this browser and may not exist after a redeploy (`GET /api/targets` is still the real fix, Track A).
+* `dashboard/README.md` says what `stores/selection.ts` now holds. `tests/lib.test.mjs`: 18 tests pass.
+
+**Not yet verified:** the retry flow and the hydration-warning check in a browser; the whole flow against the deployed API (B4 stays unticked). The 50 MB limit is copied from the API default, so a changed `MAX_UPLOAD_BYTES` needs the constant updated.
+
+**Next for Allen:** run the B4 flow against a redeployed stack. **Next for Rohit:** optional `GET /api/projects` and `GET /api/targets`.
+
 ### 2026-12-02, Allen (with Claude), B4 console polish
 
 #### Done

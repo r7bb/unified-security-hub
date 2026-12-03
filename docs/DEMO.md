@@ -12,15 +12,21 @@ The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
 
 1. Start the Learner Lab and confirm `aws sts get-caller-identity`. Credentials last a few hours, so start the
    session about an hour before presenting, not earlier.
-2. `make secrets`, then set `enable_api = true` in `terraform.tfvars` and `make apply`.
-3. `make images` so the real scanner images are in ECR.
+2. `make secrets`, then `terraform -chdir=infra/terraform apply -var enable_api=false` for the base stack and its
+   ECR repositories.
+3. `make images` so the real images are in ECR, then `make apply` with `enable_api = true`,
+   `enable_private_workers = true` and `enable_juice_shop = true` in `terraform.tfvars`. The API service waits for a
+   healthy task, so its image must be pushed first. After that apply, `scripts/push_images.sh juice juice-proof`
+   pushes the Juice Shop images (the base apply created their repositories; the tasks retry until they arrive).
 4. Confirm the SNS subscription email so alerts arrive (set `alert_email` first).
 5. Point the test repository's webhook at the `webhook_url` output with the secret from `/ush/webhook_secret`.
 6. Run `make smoke` (A3) as a health check. Expect one alert email.
 7. Run one baseline scan of the demo project so the dashboard has history and a trend to show.
 8. Prepare, do not merge: a branch in the test repository that adds the SQL injection from `tests/fixtures`, and
    a second commit that fixes it.
-9. Pentest: Juice Shop running in the private subnets, its target registered and verified.
+9. Pentest: once the Juice Shop task runs, `scripts/juice_backend.sh` points the facade at it (D26). Never skip this
+   on a rebuilt stack: the address file from the last session survives `make destroy`. Then register the
+   facade's private IP as a target and verify it (runbook, Juice Shop section).
 10. Open the tabs: the dashboard (`dashboard_url`), the test repository's pull requests, the alert inbox, the
     CloudWatch log groups, and a terminal in the repository.
 11. Keep a screen recording of a full successful run as the fallback for any live step.
@@ -48,12 +54,12 @@ Measure these during rehearsal and fill in the last column. Quote only numbers w
 | Metric | Target | How we measure it | Measured |
 |---|---|---|---|
 | Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s) |
-| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | |
+| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | Not measured yet (A6) |
 | Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | 60 of 60 over three runs, none lost (November 19) |
-| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s before #31, about 1 to 1.2 s for start after it; create about 290 ms |
-| Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | |
-| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11) |
-| Finished scan to alert email | 1 min or less | job `updated_at` to the email time | |
+| API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. The asynchronous start (D27, #39) is not measured yet |
+| Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | SAST: 12 of 21 (57 percent) with the original rules (December 1); 21 of 21 after the rule fix (December 2), but on the seeds those rules were written against, so not an independent rate. Pentest half not measured |
+| New findings on unchanged code | 0 | `make smoke` second run, segment 4 | 0 (`make smoke`, and a real SAST rescan with `enqueue_scan.py`, November 11); B5 benchmark rescan 0 NEW (December 1 and 2) |
+| Finished scan to alert email | 1 min or less | job `updated_at` to the email time | 43 s or less: scan completed 22:38:16.8 UTC, email in the same minute (December 1) |
 
 ## If something goes wrong live
 

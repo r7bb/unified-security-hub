@@ -1,16 +1,18 @@
 "use client";
 
+import { Bug, Crosshair, GitBranch, FolderGit2, LogOut, ScanSearch, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { Input } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
+import { cn } from "@/lib/utils";
 import { useSelection } from "@/stores/selection";
 
 const links = [
-  { href: "/scans", label: "Scans" },
-  { href: "/findings", label: "Findings" },
-  { href: "/targets", label: "Targets" },
+  { href: "/scans", label: "Scans", icon: ScanSearch },
+  { href: "/findings", label: "Findings", icon: Bug },
+  { href: "/targets", label: "Targets", icon: Crosshair },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -20,57 +22,78 @@ export function Shell({ children }: { children: ReactNode }) {
   const branch = useSelection((state) => state.branch);
   const setProject = useSelection((state) => state.setProject);
   const setBranch = useSelection((state) => state.setBranch);
+  const recentProjects = useSelection((state) => state.recentProjects);
+  const recentBranches = useSelection((state) => state.recentBranches);
+  const branchOptions = Array.from(new Set([...(recentBranches ?? []), "main", "master", "develop"]));
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[13rem_1fr]">
-      <aside className="flex items-center justify-between gap-4 bg-ink px-4 py-3 text-foam md:flex-col md:items-stretch md:justify-start md:px-3 md:py-6">
-        <Link href="/scans" className="font-semibold tracking-tight">
-          Unified Security Hub
+    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
+      <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-ink px-4 py-3 text-white md:sticky md:top-0 md:h-screen md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:px-4 md:py-6">
+        <Link href="/scans" className="flex items-center gap-2.5">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-tide">
+            <ShieldCheck className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="font-display text-base font-semibold leading-tight">
+            Unified
+            <br />
+            Security Hub
+          </span>
         </Link>
-        <nav className="flex gap-1 md:mt-8 md:flex-col">
+        <nav className="flex gap-1 md:mt-10 md:flex-col" aria-label="Console">
           {links.map((link) => {
             const active = pathname === link.href;
+            const Icon = link.icon;
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={active ? "rounded-md bg-white/10 px-3 py-2" : "rounded-md px-3 py-2 text-[#C5D2D6]"}
                 aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  active ? "bg-white/12 text-white" : "text-[#AFC3CA] hover:bg-white/6 hover:text-white",
+                )}
               >
+                <Icon className={cn("h-4 w-4", active && "text-[#7FC4CF]")} aria-hidden />
                 {link.label}
               </Link>
             );
           })}
         </nav>
+        <button
+          type="button"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[#AFC3CA] transition-colors hover:bg-white/6 hover:text-white md:mt-auto"
+          onClick={async () => {
+            await fetch("/login/session", { method: "DELETE" });
+            router.push("/login");
+            router.refresh();
+          }}
+        >
+          <LogOut className="h-4 w-4" aria-hidden />
+          Sign out
+        </button>
       </aside>
       <div className="min-w-0">
-        <header className="flex flex-wrap items-end gap-3 border-b border-line bg-foam px-4 py-3 md:px-6">
-          <label className="grid gap-1 text-sm">
-            Project
-            <Input
-              value={project}
-              onChange={(event) => setProject(event.target.value)}
-              placeholder="owner/repo"
-              className="w-56"
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Branch
-            <Input value={branch} onChange={(event) => setBranch(event.target.value)} className="w-40" />
-          </label>
-          <button
-            type="button"
-            className="ml-auto text-sm text-muted"
-            onClick={async () => {
-              await fetch("/login/session", { method: "DELETE" });
-              router.push("/login");
-              router.refresh();
-            }}
-          >
-            Sign out
-          </button>
+        <header className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-line bg-surface/90 px-4 py-3 backdrop-blur md:px-8">
+          <span className="text-sm font-medium text-muted">Showing</span>
+          <Combobox
+            label="Project"
+            value={project}
+            onChange={setProject}
+            options={recentProjects ?? []}
+            placeholder="owner/repo"
+            icon={<FolderGit2 className="h-4 w-4" aria-hidden />}
+            className="w-60"
+          />
+          <Combobox
+            label="Branch"
+            value={branch}
+            onChange={setBranch}
+            options={branchOptions}
+            icon={<GitBranch className="h-4 w-4" aria-hidden />}
+            className="w-44"
+          />
         </header>
-        <main className="mx-auto w-full max-w-console px-4 py-6 md:px-6">{children}</main>
+        <main className="mx-auto w-full max-w-console px-4 py-8 md:px-8">{children}</main>
       </div>
     </div>
   );

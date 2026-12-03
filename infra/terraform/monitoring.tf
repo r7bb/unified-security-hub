@@ -80,18 +80,20 @@ resource "aws_cloudwatch_metric_alarm" "reaper" {
 
 resource "aws_cloudwatch_metric_alarm" "alb_5xx" {
   for_each = var.enable_api ? {
-    target = "HTTPCode_Target_5XX_Count"
-    alb    = "HTTPCode_ELB_5XX_Count"
+    # A 5xx from the API or the console is a real error: alert on the first one.
+    target = { metric = "HTTPCode_Target_5XX_Count", threshold = 0 }
+    # The load balancer answers 503 while no task is healthy, as during a deploy; alert on more than a blip.
+    alb = { metric = "HTTPCode_ELB_5XX_Count", threshold = 5 }
   } : {}
   alarm_name          = "${local.name}_alb_${each.key}_5xx"
   alarm_description   = "The API, console or load balancer returned 5xx responses"
   namespace           = "AWS/ApplicationELB"
-  metric_name         = each.value
+  metric_name         = each.value.metric
   dimensions          = { LoadBalancer = aws_lb.api[0].arn_suffix }
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1
-  threshold           = 0
+  threshold           = each.value.threshold
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]

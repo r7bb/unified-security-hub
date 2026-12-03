@@ -6,6 +6,7 @@ import hmac
 import io
 import json
 import zipfile
+from http import HTTPStatus
 from pathlib import Path
 
 import boto3
@@ -200,3 +201,16 @@ def test_a_rejected_archive_reports_a_fixed_reason(webhook, monkeypatch):
     report = json.loads(webhook.s3.get_object(Bucket=BUCKET, Key=f"reports/{job['job_id']}/sast.raw.json")["Body"]
                         .read())
     assert report["error"] == "could not fetch source: archive rejected"
+
+
+def test_every_answer_carries_a_status_description_with_a_reason_phrase(webhook):
+    """An ALB Lambda target answers 502 unless statusDescription reads like "200 OK"; a bare "200" broke every delivery."""
+    answers = {
+        401: webhook.handler(_request(json.dumps(PR).encode(), secret="wrong"), None),
+        200: webhook.handler(_request(b"{}", event="ping"), None),
+        202: webhook.handler(_request(json.dumps(PR).encode()), None),
+        400: webhook.handler(_request(json.dumps({"action": "opened"}).encode()), None),
+    }
+    for code, response in answers.items():
+        assert response["statusCode"] == code
+        assert response["statusDescription"] == f"{code} {HTTPStatus(code).phrase}"

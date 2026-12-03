@@ -44,8 +44,8 @@ The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
   `/ush/webhook_secret`, and confirm the subscription email for `alert_email`; a new stack sends a new confirmation.
 * A branch fails the gate only the first time it is scanned. The second scan finds the SQL injection OPEN, not NEW (D2, D3), so
   the status passes. Use a branch that has never been scanned, or a fresh stack, for each run of segment 3.
-* The webhook Lambda's responses reach GitHub as 502 until the response fix in the PROGRESS log lands. The scan still starts and
-  the status still posts, but the repository's delivery log shows red.
+* Build from a commit that includes #51. Before it, the webhook Lambda's responses reached GitHub as 502; the scan still started and
+  the status still posted, but the repository's delivery log showed red.
 * The console shows one console error, a 404 for `/favicon.ico`. It is cosmetic.
 
 ## Run of show (about 10 minutes)

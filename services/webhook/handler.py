@@ -19,6 +19,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
+from http import HTTPStatus
 from typing import Any
 
 import boto3
@@ -62,8 +63,8 @@ def secret(name: str) -> str:
 
 
 def respond(status: int, body: dict) -> dict:
-    """ALB Lambda target response."""
-    return {"statusCode": status, "statusDescription": f"{status}", "isBase64Encoded": False,
+    """ALB Lambda target response. The description must be "200 OK" form; a bare "200" makes the ALB answer 502."""
+    return {"statusCode": status, "statusDescription": f"{status} {HTTPStatus(status).phrase}", "isBase64Encoded": False,
             "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
 
 

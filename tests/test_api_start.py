@@ -1,4 +1,7 @@
-"""Starting a dashboard scan: the uploaded zip is checked before the job is queued, and nothing else starts it."""
+"""Starting a dashboard scan: the upload must exist, then the job is queued at once (D27).
+
+The SAST worker checks the archive (`safe_extract_or_clean`), so start does not download it.
+"""
 
 import io
 import json
@@ -77,17 +80,18 @@ def test_start_before_the_upload_is_a_400_and_queues_nothing(aws):
     assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
 
 
-def test_a_hostile_zip_fails_the_job_and_queues_nothing(aws):
-    s3, sqs, queue_url = aws
+def test_start_does_not_download_the_zip(aws, monkeypatch):
+    """Downloading and checking every zip in the request is what made a burst of starts slow (A8, D25)."""
+    s3, _, _ = aws
     job = _awaiting_job()
     s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip("../escape.py"))
 
-    with pytest.raises(HTTPException) as exc:
-        scans.start_scan(job["job_id"])
+    def no_download(**_kwargs):
+        raise AssertionError("start must not download the source zip")
 
-    assert exc.value.status_code == 400 and "rejected archive" in exc.value.detail
-    assert _status(job["job_id"]) == "FAILED"
-    assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
+    monkeypatch.setattr(store._s3, "get_object", no_download)
+    monkeypatch.setattr(store._s3, "download_file", no_download)
+    assert scans.start_scan(job["job_id"])["status"] == "QUEUED"
 
 
 def test_a_job_can_only_be_started_once(aws):
@@ -115,8 +119,57 @@ def test_other_storage_errors_are_not_reported_as_a_missing_upload(aws, monkeypa
     job = _awaiting_job()
 
     def denied(**_kwargs):
-        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "GetObject")
+        raise ClientError({"Error": {"Code": "403", "Message": "Forbidden"}}, "HeadObject")
 
-    monkeypatch.setattr(store._s3, "get_object", denied)
+    monkeypatch.setattr(store._s3, "head_object", denied)
     with pytest.raises(ClientError):
+        scans.start_scan(job["job_id"])
+
+
+def test_a_start_that_loses_the_race_is_a_409_and_sends_nothing(aws):
+    """Two starts can both read AWAITING_UPLOAD; only the one that claims the job may queue it."""
+    s3, sqs, queue_url = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+    store.claim_start(job["job_id"])  # the other start won between our read and our claim
+
+    with pytest.raises(store.JobNotAwaiting):
+        store.start_job(job)
+
+    assert "Messages" not in sqs.receive_message(QueueUrl=queue_url)
+
+
+def test_a_failed_send_gives_the_job_back_so_start_can_be_retried(aws, monkeypatch):
+    s3, _, _ = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+
+    def queue_down(**_kwargs):
+        raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr(store._sqs, "send_message", queue_down)
+    with pytest.raises(RuntimeError):
+        scans.start_scan(job["job_id"])
+    assert _status(job["job_id"]) == "AWAITING_UPLOAD"
+
+
+def test_a_failed_give_back_does_not_hide_the_send_error(aws, monkeypatch):
+    """The reaper ends a scan left QUEUED past the queue limit (A7), so the send error is what the caller needs."""
+    s3, _, _ = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+
+    def queue_down(**_kwargs):
+        raise RuntimeError("queue unavailable")
+
+    real_move = store._move_status
+
+    def table_down(job_id, before, after):
+        if after == "AWAITING_UPLOAD":
+            raise ConnectionError("table unavailable")
+        real_move(job_id, before, after)
+
+    monkeypatch.setattr(store._sqs, "send_message", queue_down)
+    monkeypatch.setattr(store, "_move_status", table_down)
+    with pytest.raises(RuntimeError, match="queue unavailable"):
         scans.start_scan(job["job_id"])

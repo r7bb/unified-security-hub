@@ -1,0 +1,6 @@
+# Seeded hardcoded credentials for the B5 benchmark. The benchmark script fills the placeholders with synthetic,
+# never-issued values at run time and writes this file into the scanned zip as settings.py, so no secret-shaped
+# string is committed. Every seeded line ends with a USH-SEED marker that names its entry in ../expected.json.
+DEBUG = False
+GITHUB_TOKEN = "{github_token}"  # USH-SEED: secret-github-token
+AWS_ACCESS_KEY_ID = "{aws_access_key_id}"  # USH-SEED: secret-aws-key

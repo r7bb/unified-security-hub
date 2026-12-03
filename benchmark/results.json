@@ -1,6 +1,6 @@
 {
-  "measured_at": "2026-12-03T01:18:54+00:00",
-  "image": "ush-sast:bench",
+  "measured_at": "2026-12-03T02:42:55+00:00",
+  "image": "ush-sast:cwe",
   "tools": {
     "semgrep": "1.183.0",
     "gitleaks": "8.30.1"
@@ -16,7 +16,9 @@
     "seeds": 7,
     "rate": 1.0
   },
-  "findings_not_matching_a_seed": {},
+  "findings_not_matching_a_seed": {
+    "ush.javascript.xss": 1
+  },
   "new_on_rescan": 0,
   "min_rate": 0.7,
   "passed": true,
@@ -198,8 +200,7 @@
       "in_rule_scope": true,
       "detected": true,
       "rules": [
-        "ush.javascript.unsafe-eval",
-        "ush.javascript.xss"
+        "ush.javascript.unsafe-eval"
       ]
     },
     {

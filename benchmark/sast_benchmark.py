@@ -126,12 +126,16 @@ def run_scan(image: str, archive: Path) -> dict:
 
 
 def match(seeds: list[Seed], findings: list[Finding]) -> tuple[dict[str, list[str]], list[Finding]]:
-    """Give each finding to the nearest seed in its file within the tolerance. Returns rules per seed and extras."""
+    """Give each finding to the nearest seed in its file, within the tolerance and with the seed's CWE.
+
+    The CWE must match so that a different issue on a seeded line does not count as finding the seeded one. Rule names
+    are still ignored. Returns rules per seed and the findings that matched no seed.
+    """
     detected: dict[str, list[str]] = {seed.id: [] for seed in seeds}
     extras: list[Finding] = []
     for finding in findings:
         candidates = [s for s in seeds if s.file == finding.file and finding.line is not None
-                      and abs(s.line - finding.line) <= LINE_TOLERANCE]
+                      and abs(s.line - finding.line) <= LINE_TOLERANCE and s.cwe in finding.cwe]
         if not candidates:
             extras.append(finding)
             continue

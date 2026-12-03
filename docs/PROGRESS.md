@@ -85,6 +85,17 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 * Added `dashboard/app/fonts/OFL.txt` (the SIL OFL 1.1 text and the copyright lines for IBM Plex and Bricolage Grotesque, copied from the `google/fonts` repository), the follow-up Rohit asked for on #44. Reviewed and approved #45 (A8 connection pool); A8 stays unticked until `make load` runs against a deployed stack.
 
+### 2026-12-03, Rohit (with Claude), A8 connection pool
+
+#### Done
+
+* Reviewed and merged #44 (Allen's AWS session: B4 in a browser, A6 and A12 passed, A8 measured with D27 at 483 and 478 ms warm). Follow-up for Allen: ship the SIL OFL 1.1 text with the fonts in `dashboard/app/fonts/`.
+* The API's S3, DynamoDB and SQS clients now pool 50 connections instead of boto3's default 10 (`store.AWS_MAX_POOL_CONNECTIONS`, `tests/test_api_clients.py`). The API is one uvicorn process; a burst of 20 starts makes about 20 concurrent calls to each service, so with 10 connections half of them waited. That fits #44's numbers: a start takes 97 ms alone and about 500 ms in the burst, while the task's CPU stayed low.
+
+**Not yet verified:** the burst p95 with this change; A8 stays unticked.
+
+**Handoff for Allen:** if your lab is up, `make load URL=http://<alb dns>` after this deploys (`scripts/push_images.sh api`, then force a new deployment of `ush_web`). If p95 is still over 300 ms, the next suspect is the single process itself (more uvicorn workers).
+
 ### 2026-12-03, Allen (with Claude), Rohit's A6, A8 and A12 checks on AWS, and the console job page
 
 Allen asked to take Rohit's open checks (AGENTS.md allows it "unless told otherwise"). No open pull requests and no new Rohit branches overlapped. No Track A file was edited; the findings for Rohit are below.

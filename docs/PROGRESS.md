@@ -81,6 +81,10 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-03, Allen (with Claude), font license text
+
+* Added `dashboard/app/fonts/OFL.txt` (the SIL OFL 1.1 text and the copyright lines for IBM Plex and Bricolage Grotesque, copied from the `google/fonts` repository), the follow-up Rohit asked for on #44. Reviewed and approved #45 (A8 connection pool); A8 stays unticked until `make load` runs against a deployed stack.
+
 ### 2026-12-03, Allen (with Claude), Rohit's A6, A8 and A12 checks on AWS, and the console job page
 
 Allen asked to take Rohit's open checks (AGENTS.md allows it "unless told otherwise"). No open pull requests and no new Rohit branches overlapped. No Track A file was edited; the findings for Rohit are below.

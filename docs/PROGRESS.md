@@ -69,6 +69,20 @@ The pipeline, the console and both scanners run on AWS. A rebuild from an empty 
 
 ## Session log
 
+### 2026-12-03, Allen (with Claude), PR gate on a rebuilt stack, and a webhook 502
+
+#### Done
+
+* Rebuilt the stack again (111 resources) and created the `pull_request` webhook on `all3n2601/ush-pr-gate-test` (hook 720205471) pointing at the new `webhook_url`, with the secret from `/ush/webhook_secret`. The stored GitHub token was still valid.
+* PR gate timing with private workers: the first reopen of `seeded-sqli` posted `ush/sast` failure ("1 new high severity finding(s)", linking to this stack) 40 s later (17:45:02Z to 17:45:42Z). Reopening the three PRs again took 44 s (`seeded-sqli`), 50 s (`clean-change`) and 39 s (`api-down-change`), all success, because each branch had already been scanned and the finding was OPEN, not NEW (D2, D3).
+* **Bug found, handoff for Rohit:** every response from the webhook Lambda reaches the load balancer's caller as a 502. `respond()` in `services/webhook/handler.py` sets `statusDescription` to `"200"`; an ALB Lambda target expects the form `"200 OK"`. GitHub's delivery log showed 502 for the ping, `closed` and `reopened` deliveries, although the Lambda ran (0.1 to 0.8 s) and the scan started, and GitHub does not retry. An unsigned POST, which the Lambda answers 401 itself, also returned 502. After patching a copy of the built zip to `f"{status} {HTTPStatus(status).phrase}"` and deploying it to the temporary Lambda with `update-function-code`, the same POST returned 401 and the deliveries showed 200 and 202. The repository code is unchanged (Track A). The fix needs that one line and a test that the description carries a reason phrase; the unit tests call the handler directly, so they could not see this. The patch lives only on the running Lambda and the next apply or rebuild undoes it.
+
+**Not yet verified:** the SNS alert email on this stack (the subscription for `alert_email` must be confirmed after every rebuild); a failing PR repeated on a branch that has never been scanned after the patch.
+
+**Next for Rohit:** the one-line `statusDescription` fix with its test.
+
+**Next for Allen:** use a never-scanned branch for the live PR segment, and point the webhook at the new URL after each rebuild.
+
 ### 2026-12-03, Allen (with Claude), final test on a rebuilt stack
 
 #### Done

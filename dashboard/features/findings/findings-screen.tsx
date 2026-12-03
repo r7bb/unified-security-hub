@@ -78,7 +78,7 @@ export function FindingsScreen() {
   const requester = useSelection((state) => state.requester);
   const setRequester = useSelection((state) => state.setRequester);
   const remember = useSelection((state) => state.remember);
-  const enabled = project.trim().length > 0;
+  const enabled = project.trim().length > 0 && branch.trim().length > 0;
   const [status, setStatus] = useState("");
   const [severity, setSeverity] = useState("");
   const [scanType, setScanType] = useState("");
@@ -249,7 +249,7 @@ export function FindingsScreen() {
       />
       {!enabled ? (
         <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-sm text-muted">
-          Pick a project at the top to see its findings.
+          Pick a project and branch at the top to see its findings.
         </p>
       ) : null}
       {findings.data && findings.data.length > 0 && rows.length === 0 ? (
@@ -306,7 +306,10 @@ export function FindingsScreen() {
                       </td>
                       <td className="py-3 pr-4 text-right">
                         {row.status !== "SUPPRESSED" ? (
-                          <Button variant="outline" size="sm" onClick={() => setOpenId(row.fingerprint)}>
+                          <Button variant="outline" size="sm" onClick={() => {
+                              suppress.reset();
+                              setOpenId(row.fingerprint);
+                            }}>
                             Suppress
                           </Button>
                         ) : null}

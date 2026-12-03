@@ -14,6 +14,7 @@ const { pollInterval } = await load("polling");
 const { isHttps } = await load("format");
 const { branchOptions, projectOptions } = await load("options");
 const { hubHeaders } = await load("api/client");
+const { axisFor, scanPoints, summarize } = await load("trends");
 
 test("csv cells that start like formulas are marked as text", () => {
   for (const value of ["=SUM(A1)", "+1", "-1", "@cmd", "\tx"]) {
@@ -90,4 +91,58 @@ test("a write with no body is still sent as JSON, because the BFF refuses a POST
   assert.deepEqual(hubHeaders({ method: "POST", body: "{}" }), { "content-type": "application/json" });
   assert.deepEqual(hubHeaders(undefined), {});
   assert.deepEqual(hubHeaders({ method: "GET" }), {});
+});
+
+const done = (id, createdAt, results, status = "COMPLETED") => ({ job_id: id, status, created_at: createdAt, scan_types: Object.keys(results), results });
+const counts = (c) => ({ counts: { NEW: 0, OPEN: 0, FIXED: 0, REGRESSED: 0, SUPPRESSED: 0, ...c } });
+
+test("trend points come out oldest first, from finished jobs only, with scan types added together", () => {
+  const jobs = [
+    done("c", "2026-12-03T10:00:00Z", { sast: { ...counts({ NEW: 1, OPEN: 2 }), gate_passed: false }, pentest: { ...counts({ REGRESSED: 1, FIXED: 3 }), gate_passed: true } }),
+    { job_id: "r", status: "RUNNING", created_at: "2026-12-03T09:30:00Z" },
+    { job_id: "f", status: "FAILED", created_at: "2026-12-03T09:00:00Z" },
+    done("a", "2026-12-02T10:00:00Z", { sast: { ...counts({ NEW: 4 }), gate_passed: false } }),
+  ];
+  const points = scanPoints(jobs);
+  assert.deepEqual(points.map((p) => p.jobId), ["a", "c"]);
+  assert.equal(points[1].newOrRegressed, 2);
+  assert.equal(points[1].open, 2);
+  assert.equal(points[1].fixed, 3);
+  assert.equal(points[1].gate, "failed", "one failed scan type fails the whole job");
+});
+
+test("a job with no gate result is shown but not judged, and only the newest scans are kept", () => {
+  const many = Array.from({ length: 30 }, (_, i) => done(`j${i}`, `2026-12-01T00:${String(i).padStart(2, "0")}:00Z`, { sast: counts({ OPEN: 1 }) }));
+  const points = scanPoints(many, 20);
+  assert.equal(points.length, 20);
+  assert.equal(points[0].jobId, "j19", "the 20 newest, oldest of them first");
+  assert.equal(points[0].gate, "none");
+  assert.equal(summarize(many, points).gatePassRate, null);
+});
+
+test("summary counts the gate pass rate, the latest scan and failed jobs", () => {
+  const jobs = [
+    done("3", "2026-12-03T00:00:00Z", { sast: { ...counts({ NEW: 2 }), gate_passed: false } }),
+    done("2", "2026-12-02T00:00:00Z", { sast: { ...counts({ OPEN: 2, FIXED: 1 }), gate_passed: true } }),
+    done("1", "2026-12-01T00:00:00Z", { sast: { ...counts({ NEW: 2 }), gate_passed: true } }),
+    { job_id: "x", status: "FAILED" },
+  ];
+  const summary = summarize(jobs, scanPoints(jobs));
+  assert.equal(summary.completed, 3);
+  assert.equal(summary.failed, 1);
+  assert.ok(Math.abs(summary.gatePassRate - 2 / 3) < 1e-9);
+  assert.equal(summary.latestNewOrRegressed, 2);
+  assert.equal(summary.fixedInRange, 1);
+  assert.equal(summarize([], []).latestNewOrRegressed, null);
+});
+
+test("the chart axis is four equal whole-number steps that hold the tallest bar", () => {
+  assert.deepEqual(axisFor(0), { ceiling: 4, ticks: [0, 1, 2, 3, 4] });
+  assert.deepEqual(axisFor(3), { ceiling: 4, ticks: [0, 1, 2, 3, 4] });
+  assert.deepEqual(axisFor(21), { ceiling: 24, ticks: [0, 6, 12, 18, 24] });
+  for (const max of [1, 7, 9, 21, 99, 150, 1000]) {
+    const { ceiling, ticks } = axisFor(max);
+    assert.ok(ceiling >= max, `${max} fits under ${ceiling}`);
+    assert.ok(ticks.every((t) => Number.isInteger(t)));
+  }
 });

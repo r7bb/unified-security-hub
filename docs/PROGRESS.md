@@ -81,6 +81,18 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-03, Allen (with Claude), B4 trends view
+
+#### Done
+
+* New Trends page (`/trends`, nav link in the shell): for the selected project and branch it plots the newest 20 finished scans as stacked bars (new or regressed, open) with a gate passed or failed mark under each bar, four summary tiles (finished scans, gate pass rate, new or regressed in the latest scan, fixed across the scans shown), hover and keyboard tooltips, and a table view. It reads `GET /api/scans`, the same request and cache key as the Scans page, so no API or contract change. The chart is dependency-free SVG; its two series colours passed `validate_palette.js` on the white panel.
+* `dashboard/lib/trends.ts` holds the pure logic (points, summary, axis). Four new tests in `dashboard/tests/lib.test.mjs`: ordering and filtering, the 20-scan cap, gate rate, and the axis. The shell nav now wraps on a phone.
+* `npm run typecheck`, `npm run lint`, `npm run build` and `npm test` (27 passed) are clean. Checked in a browser against a fake local API at desktop and phone width: no console errors.
+
+**Not yet verified:** against the deployed API (the fake API returned the same shape as `GET /api/scans`), and the hover tooltip was not exercised in a browser. The chart's x axis is scan order, not elapsed time. Open highs over time are not plotted because job results carry status counts, not severities; that needs a Track A change to store severity counts per job.
+
+**Next for Allen:** push the `web` image (`scripts/push_images.sh web`) and reapply before the demo, then open Trends against the live stack.
+
 ### 2026-12-03, Allen (with Claude), font license text
 
 * Added `dashboard/app/fonts/OFL.txt` (the SIL OFL 1.1 text and the copyright lines for IBM Plex and Bricolage Grotesque, copied from the `google/fonts` repository), the follow-up Rohit asked for on #44. Reviewed and approved #45 (A8 connection pool); A8 stays unticked until `make load` runs against a deployed stack.

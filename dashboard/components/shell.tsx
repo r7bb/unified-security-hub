@@ -1,6 +1,6 @@
 "use client";
 
-import { Bug, Crosshair, GitBranch, FolderGit2, LogOut, ScanSearch, ShieldCheck } from "lucide-react";
+import { Bug, Crosshair, GitBranch, FolderGit2, LogOut, ScanSearch, ShieldCheck, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -14,6 +14,7 @@ import { useSelection } from "@/stores/selection";
 const links = [
   { href: "/scans", label: "Scans", icon: ScanSearch },
   { href: "/findings", label: "Findings", icon: Bug },
+  { href: "/trends", label: "Trends", icon: TrendingUp },
   { href: "/targets", label: "Targets", icon: Crosshair },
 ];
 
@@ -41,7 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
             Security Hub
           </span>
         </Link>
-        <nav className="flex gap-1 md:mt-10 md:flex-col" aria-label="Console">
+        <nav className="flex flex-wrap gap-1 md:mt-10 md:flex-col" aria-label="Console">
           {links.map((link) => {
             const active = pathname === link.href;
             const Icon = link.icon;

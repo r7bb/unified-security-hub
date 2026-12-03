@@ -40,6 +40,12 @@ The day before, in Rohit's Learner Lab account (the shared demo stack, D19):
 * Publish the ownership proof with `aws s3api put-object ... --server-side-encryption AES256 --expected-bucket-owner <account>`.
   `aws s3 cp` has no owner flag.
 * The first scan after the endpoints come up is slow (98 s against 37 s for the next). Run one warm-up scan before presenting.
+* Point the test repository's webhook at the new `webhook_url` after every rebuild (the URL changes), with the secret from
+  `/ush/webhook_secret`, and confirm the subscription email for `alert_email`; a new stack sends a new confirmation.
+* A branch fails the gate only the first time it is scanned. The second scan finds the SQL injection OPEN, not NEW (D2, D3), so
+  the status passes. Use a branch that has never been scanned, or a fresh stack, for each run of segment 3.
+* Build from a commit that includes #51. Before it, the webhook Lambda's responses reached GitHub as 502; the scan still started and
+  the status still posted, but the repository's delivery log showed red.
 * The console shows one console error, a 404 for `/favicon.ico`. It is cosmetic.
 
 ## Run of show (about 10 minutes)
@@ -65,7 +71,7 @@ Measure these during rehearsal and fill in the last column. Quote only numbers w
 | Metric | Target | How we measure it | Measured |
 |---|---|---|---|
 | Submit to running scan container | 60 s or less | `trace_job.sh`: job `created_at` to the task's start | 17 to 30 s over 7 scans (November 11; image pull 4 to 9 s); December 3, rebuilt stack: the job was RUNNING 2 s after submit, a SAST scan took 98 s cold and 37 s warm in total, a pentest 136 s |
-| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | 1 min 10 s, 3 min 23 s and 4 min 13 s on three PRs (December 3, `all3n2601/ush-pr-gate-test`, public workers, no Juice Shop); the slower two are close to the limit |
+| PR opened to posted SAST status | 5 min or less | GitHub PR timeline | 1 min 10 s, 3 min 23 s and 4 min 13 s on three PRs (December 3, `all3n2601/ush-pr-gate-test`, public workers, no Juice Shop); the slower two are close to the limit; December 3, rebuilt stack with private workers: 40 s for the first delivery (failing status, 1 new high severity finding), then 44, 50 and 39 s on three reopened PRs, which passed because their branches had already been scanned |
 | Scan jobs completed in testing, none lost | 95 percent or more | `make load` outcomes and lost jobs | 60 of 60 over three runs, none lost (November 19) |
 | API p95 during a burst of 20 scans | 300 ms or less | `make load` | Not met: about 1.5 s on 0.5 vCPU; 474 and 521 ms on 1 vCPU (November 20, D25) and 543 ms (December 1), 60 of 60 scans completed over the three runs. With the asynchronous start (D27, #39), December 3: 956 ms on the first burst after a deploy, then 483 and 478 ms warm, 20 of 20 completed each time. Not met. The load balancer's own response time for the burst was about 365 ms at p95, so the API is above 300 ms by itself (the rest is this laptop and the network). Rebuilt stack, December 3: 877 ms on the first burst after the deploy, then 574 ms, 20 of 20 completed both times. Still not met |
 | Seeded vulnerabilities detected | 70 percent or more | B5 benchmark script | SAST: 12 of 21 (57 percent) with the original rules (December 1); 21 of 21 after the rule fix (December 2), but on the seeds those rules were written against, so not an independent rate. Pentest half not measured; on the deployed API (December 3) the same zip gave 21 of 21 again, 22 findings (one extra XSS finding on the seeded eval line, a different CWE from the seed), rescan 0 NEW and 22 OPEN |

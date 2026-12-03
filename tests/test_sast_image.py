@@ -82,15 +82,47 @@ def test_real_scanners_detect_seeded_code_with_uploaded_suppressions_ignored(tmp
 
 
 def test_real_scanners_leave_safe_code_clean(tmp_path):
-    envelope = scan(tmp_path, {"app.py": '''from flask import request
+    envelope = scan(tmp_path, {"app.py": '''import hashlib
+import os
+import pickle
+
 import yaml
+from flask import Flask, request
+from werkzeug.utils import secure_filename
+
+app = Flask(__name__)
+BASE = "/srv/files"
 
 def safe(cursor):
     cursor.execute("SELECT * FROM users WHERE name = ?", (request.args.get("name"),))
     return yaml.safe_load(request.args.get("document"))
+
+def load_model():
+    with open("model.pkl", "rb") as fh:
+        return pickle.load(fh)
+
+def etag(body: bytes) -> str:
+    return hashlib.md5(body, usedforsecurity=False).hexdigest()
+
+@app.route("/file")
+def read_file():
+    name = secure_filename(request.args["name"])
+    path = os.path.realpath(os.path.join(BASE, name))
+    if not path.startswith(BASE + os.sep):
+        return "no", 400
+    with open(path) as fh:
+        return fh.read()
 ''', "routes.js": '''function safe(req, db) {
     return db.query("SELECT * FROM users WHERE id = ?", [req.params.id]);
 }
+
+const express = require("express");
+const app = express();
+app.get("/echo", (req, res) => { res.send({ received: Number(req.query.count) }); });
+app.get("/go", (req, res) => {
+  const allowed = { home: "/", docs: "/docs" };
+  res.redirect(allowed[req.query.to] || "/");
+});
 '''})
     assert "error" not in envelope, envelope.get("error")
     assert parse_envelope(envelope) == []

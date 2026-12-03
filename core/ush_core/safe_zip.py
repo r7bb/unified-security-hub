@@ -1,8 +1,9 @@
 """Safe handling of uploaded source zips (STRIDE: Tampering, Denial of service).
 
 Two layers:
-  validate_zip()  checks the central directory only. Cheap. Run it in the API
-                  right after upload so bad archives fail fast.
+  validate_zip()  checks the central directory only. Cheap. The webhook Lambda
+                  runs it before storing a pull request's zip (the API does
+                  not download uploads, D27).
   extract_zip()   validates again, then streams every member with byte counting
                   so a lying header cannot sneak a zip bomb past the limits.
                   Run it in the SAST worker.

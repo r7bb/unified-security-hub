@@ -81,6 +81,18 @@ The pipeline runs on AWS (Rohit's Learner Lab, November 11): A2, A3, A4 and A7 p
 
 ## Session log
 
+### 2026-12-02, Rohit (with Claude), API listings for the console (B4 handoff)
+
+#### Done
+
+* `GET /api/projects` returns each project that has a job with its sorted branches; `GET /api/targets` returns registered targets newest first with `target_id`, `base_url`, `owner`, `verified`, `created_at` and `verified_at`. The store reads only those fields (a DynamoDB projection), so the ownership token is never read, let alone returned.
+* Both scan their table with a bound (20 pages of 500 items, a warning when cut short) and are cached for 15 seconds. The API's own writes (a new job, a registered or verified target) clear the cache, so the console sees its own change at once. A job item without a project or branch is skipped instead of failing the listing.
+* `tests/test_api_lists.py` (11 tests, moto). `docs/CONTRACTS.md` C6 and `docs/THREAT_MODEL.md` T4 updated. Python and security reviews: nothing blocking; their should-fix items are in this change.
+
+**Not yet verified:** the routes on AWS (the stack is destroyed).
+
+**Handoff for Allen:** the console can fill its project, branch and target pickers from `/bff/projects` and `/bff/targets` instead of this browser's history, which also fixes the stale-target item from the #35 review. Both return plain JSON lists, as in C6.
+
 ### 2026-12-02, Allen (with Claude), B4 console polish
 
 #### Done

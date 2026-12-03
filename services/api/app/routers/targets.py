@@ -45,6 +45,12 @@ def register_target(req: TargetRequest):
     }
 
 
+@router.get("/api/targets")
+def list_targets():
+    """Registered targets, newest first, without their verification tokens."""
+    return store.list_targets()
+
+
 @router.post("/api/targets/{target_id}/verify")
 def verify_target(target_id: str):
     target = store.get_target(target_id)

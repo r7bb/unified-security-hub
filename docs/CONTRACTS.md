@@ -105,8 +105,10 @@ All `/api` routes need header `X-API-Key`. A missing or wrong key gets 401. If t
 | `POST /api/scans/{id}/start` | after the browser upload; validates the zip and queues the job |
 | `GET /api/scans/{id}` | job item plus `report_links` (expire in 15 min) |
 | `GET /api/scans?project=&branch=` | recent jobs, newest first (trends come from `results.counts`) |
+| `GET /api/projects` | `[{project, branches}]`: each project with a job, and the branches it was scanned on, both sorted. Reads at most 10,000 jobs |
 | `GET /api/findings?project=&branch=&status=` | findings for a branch |
 | `POST /api/findings/suppress` | body `project, branch, fingerprint, reason, requester` (`requester` must not be blank; 422 otherwise) |
 | `POST /api/targets` | body `base_url, owner`. A target in our private subnets (D13) must be an IP address, not a name. Returns `target_id`, `token` and where to serve it |
+| `GET /api/targets` | `[{target_id, base_url, owner, verified, created_at, verified_at?}]`, newest first. Never the `token`. Reads at most 10,000 targets |
 | `POST /api/targets/{id}/verify` | fetches `/.well-known/ush-verification.txt` from the target host |
 | `POST /webhooks/github` | GitHub only, HMAC signed. Served by the webhook Lambda, not the API (D18) |

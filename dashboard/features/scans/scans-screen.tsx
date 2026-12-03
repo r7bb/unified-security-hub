@@ -17,7 +17,7 @@ import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { QueryNotice } from "@/features/query-notice";
 import { hub, type Job, type ScanCreated } from "@/lib/api/client";
-import { formatTime, shortId } from "@/lib/format";
+import { formatTime, isHttps, shortId } from "@/lib/format";
 import { pollInterval } from "@/lib/polling";
 import { cn } from "@/lib/utils";
 import { useSelection } from "@/stores/selection";
@@ -29,9 +29,11 @@ async function uploadZip(created: ScanCreated, file: File) {
   for (const [key, value] of Object.entries(created.upload.fields)) body.append(key, value);
   body.append("file", file);
   const response = await fetch(created.upload.url, { method: "POST", body });
-  if (!response.ok) throw new Error("The upload to storage was rejected.");
-  await hub(`/scans/${created.job_id}/start`, { method: "POST" });
+  if (!response.ok) throw new Error(`Storage rejected the upload (${response.status}).`);
+  await hub(`/scans/${encodeURIComponent(created.job_id)}/start`, { method: "POST" });
 }
+
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 const typeLabel: Record<string, string> = { sast: "Source code", pentest: "Pentest" };
 
@@ -72,7 +74,9 @@ function JobDetails({ job }: { job: Job }) {
       ))}
       {links.length > 0 ? (
         <p className="flex flex-wrap gap-3">
-          {links.map(([name, href]) => (
+          {links
+            .filter(([, href]) => isHttps(href))
+            .map(([name, href]) => (
             <a key={name} href={href} className="font-medium text-tide underline-offset-2 hover:underline" target="_blank" rel="noreferrer">
               Download {name.toLowerCase()} report
             </a>
@@ -104,6 +108,9 @@ export function ScansScreen() {
   const [file, setFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  // A job whose zip upload failed. Starting again retries it instead of creating a second job.
+  const [waiting, setWaiting] = useState<{ created: ScanCreated; project: string; branch: string } | null>(null);
+  const retry = waiting && waiting.project === project.trim() && waiting.branch === branch.trim() ? waiting.created : null;
   const queryClient = useQueryClient();
   const enabled = project.trim().length > 0 && branch.trim().length > 0;
 
@@ -111,11 +118,7 @@ export function ScansScreen() {
     queryKey: ["scans", project, branch],
     enabled,
     queryFn: () => hub<Job[]>(`/scans?project=${encodeURIComponent(project)}&branch=${encodeURIComponent(branch)}`),
-    refetchInterval: (query) =>
-      pollInterval(
-        query.state.data?.map((job) => job.status),
-        query.state.dataUpdateCount,
-      ),
+    refetchInterval: (query) => pollInterval(query.state.data),
   });
 
   useEffect(() => {
@@ -126,17 +129,24 @@ export function ScansScreen() {
     mutationFn: async () => {
       const scanTypes = [sast ? "sast" : null, pentest ? "pentest" : null].filter(Boolean);
       if (sast && !file) throw new Error("Choose a zip of the source tree.");
-      const created = await hub<ScanCreated>("/scans", {
-        method: "POST",
-        body: JSON.stringify({
-          project: project.trim(),
-          branch: branch.trim(),
-          scan_types: scanTypes,
-          requester,
-          target_id: pentest ? targetId : undefined,
-        }),
-      });
-      if (sast && file) await uploadZip(created, file);
+      if (sast && file && file.size > MAX_UPLOAD_BYTES) throw new Error("That zip is over the 50 MB limit.");
+      const created =
+        retry ??
+        (await hub<ScanCreated>("/scans", {
+          method: "POST",
+          body: JSON.stringify({
+            project: project.trim(),
+            branch: branch.trim(),
+            scan_types: scanTypes,
+            requester,
+            target_id: pentest ? targetId : undefined,
+          }),
+        }));
+      if (sast && file) {
+        setWaiting({ created, project: project.trim(), branch: branch.trim() });
+        await uploadZip(created, file);
+      }
+      setWaiting(null);
       return created;
     },
     onSuccess: async (created) => {
@@ -145,7 +155,10 @@ export function ScansScreen() {
       setMessage(`Scan ${shortId(created.job_id)} is queued. Its status updates below.`);
       await queryClient.invalidateQueries({ queryKey: ["scans", project, branch] });
     },
-    onError: (error: Error) => setMessage(error.message),
+    onError: (error: Error) => {
+      setMessage(error.message);
+      void queryClient.invalidateQueries({ queryKey: ["scans", project, branch] });
+    },
   });
 
   function onSubmit(event: FormEvent) {
@@ -199,14 +212,17 @@ export function ScansScreen() {
               <Field>
                 <Label htmlFor="target">Target</Label>
                 {verified.length > 0 ? (
-                  <Select id="target" value={targetId} onChange={(event) => setTargetId(event.target.value)} required>
-                    <option value="">Choose a verified target</option>
-                    {verified.map((target) => (
-                      <option key={target.id} value={target.id}>
-                        {target.baseUrl} ({target.owner})
-                      </option>
-                    ))}
-                  </Select>
+                  <>
+                    <Select id="target" value={targetId} onChange={(event) => setTargetId(event.target.value)} required>
+                      <option value="">Choose a verified target</option>
+                      {verified.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.baseUrl} ({target.owner})
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="text-xs text-muted">Saved in this browser. After a redeploy, register and verify the target again.</p>
+                  </>
                 ) : (
                   <>
                     <Input id="target" value={targetId} onChange={(event) => setTargetId(event.target.value)} placeholder="Target id" required />
@@ -217,8 +233,16 @@ export function ScansScreen() {
                 )}
               </Field>
             ) : null}
+            {retry ? (
+              <p className="rounded-lg bg-signal-tint px-3 py-2 text-sm text-signal" role="status">
+                Scan {shortId(retry.job_id)} is still waiting for its zip. Start scan tries the upload again.{" "}
+                <button type="button" className="font-medium underline" onClick={() => setWaiting(null)}>
+                  Discard it
+                </button>
+              </p>
+            ) : null}
             <Button type="submit" disabled={create.isPending || (!sast && !pentest)}>
-              {create.isPending ? "Starting" : "Start scan"}
+              {create.isPending ? "Starting" : retry ? "Retry upload" : "Start scan"}
             </Button>
             {message ? (
               <p className="rounded-lg bg-canvas px-3 py-2 text-sm" role="status">

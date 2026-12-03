@@ -36,7 +36,7 @@ export function TargetsScreen() {
   });
 
   const verify = useMutation({
-    mutationFn: (id: string) => hub<{ verified: boolean }>(`/targets/${id}/verify`, { method: "POST" }).then((result) => ({ id, result })),
+    mutationFn: (id: string) => hub<{ verified: boolean }>(`/targets/${encodeURIComponent(id)}/verify`, { method: "POST" }).then((result) => ({ id, result })),
     onSuccess: ({ id, result }) => {
       if (result.verified === false) {
         setMessages((current) => ({ ...current, [id]: "The token was not found at that address yet." }));
@@ -104,6 +104,10 @@ export function TargetsScreen() {
         {targets.length === 0 ? (
           <p className="mt-3 text-sm text-muted">Targets you register in this browser appear here, ready to verify.</p>
         ) : (
+          <>
+          <p className="mt-3 text-xs text-muted">
+            Saved in this browser only. If the stack was redeployed, a target below may no longer exist: forget it and register again.
+          </p>
           <ul className="mt-3 divide-y divide-line">
             {targets.map((target) => (
               <li key={target.id} className="grid gap-1.5 py-3">
@@ -140,6 +144,7 @@ export function TargetsScreen() {
               </li>
             ))}
           </ul>
+          </>
         )}
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer font-medium text-tide">Verify a target registered elsewhere</summary>

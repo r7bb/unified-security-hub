@@ -90,7 +90,7 @@ What has run on AWS so far (Learner Lab, 2026-11-11; details in the PROGRESS ses
   * Lambda errors
   * reaper failures
   * stuck scans found by the sweep
-  * ALB 5xx
+  * ALB 5xx: any 5xx from the API or console in 5 minutes; more than five 503s from the load balancer itself in 5 minutes, because it answers 503 while no task is healthy, as during a deploy (2026-12-03)
 
 **D22 Offline SAST implementation.** B1 runs Semgrep 1.183.0 and Gitleaks 8.30.1 in one non-root image, with a digest-pinned Python 3.12 base. Gitleaks release archives are SHA256 checked for amd64 and arm64. Python scanner/SDK versions are pinned; their transitive dependencies follow the upstream dependency constraints.
 

@@ -1,6 +1,7 @@
 """Thin AWS data access layer. Keep boto3 calls here, not in routes."""
 
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -12,6 +13,8 @@ from botocore.exceptions import ClientError
 from ush_core.jobs import new_job_item, scan_message
 
 from .config import settings
+
+log = logging.getLogger("ush.api")
 
 _ddb: Any = boto3.resource("dynamodb", region_name=settings.region)  # boto3 ships no types
 _s3 = boto3.client("s3", region_name=settings.region)
@@ -77,7 +80,12 @@ def start_job(job: dict) -> None:
     try:
         _sqs.send_message(QueueUrl=settings.queue_url, MessageBody=json.dumps(scan_message(job)))
     except Exception:
-        _move_status(job["job_id"], "QUEUED", "AWAITING_UPLOAD")  # give it back so the start can be retried
+        try:
+            _move_status(job["job_id"], "QUEUED", "AWAITING_UPLOAD")  # give it back so the start can be retried
+        except Exception as give_back_error:
+            # The reaper ends a scan left QUEUED past the queue limit (A7); the send error is what the caller needs.
+            log.warning("job %s could not be given back after a failed send: %s", job["job_id"],
+                        type(give_back_error).__name__)
         raise
 
 

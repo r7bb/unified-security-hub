@@ -151,3 +151,25 @@ def test_a_failed_send_gives_the_job_back_so_start_can_be_retried(aws, monkeypat
     with pytest.raises(RuntimeError):
         scans.start_scan(job["job_id"])
     assert _status(job["job_id"]) == "AWAITING_UPLOAD"
+
+
+def test_a_failed_give_back_does_not_hide_the_send_error(aws, monkeypatch):
+    """The reaper ends a scan left QUEUED past the queue limit (A7), so the send error is what the caller needs."""
+    s3, _, _ = aws
+    job = _awaiting_job()
+    s3.put_object(Bucket=BUCKET, Key=job["source_key"], Body=_zip())
+
+    def queue_down(**_kwargs):
+        raise RuntimeError("queue unavailable")
+
+    real_move = store._move_status
+
+    def table_down(job_id, before, after):
+        if after == "AWAITING_UPLOAD":
+            raise ConnectionError("table unavailable")
+        real_move(job_id, before, after)
+
+    monkeypatch.setattr(store._sqs, "send_message", queue_down)
+    monkeypatch.setattr(store, "_move_status", table_down)
+    with pytest.raises(RuntimeError, match="queue unavailable"):
+        scans.start_scan(job["job_id"])

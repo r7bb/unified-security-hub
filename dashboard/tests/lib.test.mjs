@@ -12,6 +12,8 @@ async function load(name) {
 const { csvCell, toCsv } = await load("csv");
 const { pollInterval } = await load("polling");
 const { isHttps } = await load("format");
+const { branchOptions, projectOptions } = await load("options");
+const { hubHeaders } = await load("api/client");
 
 test("csv cells that start like formulas are marked as text", () => {
   for (const value of ["=SUM(A1)", "+1", "-1", "@cmd", "\tx"]) {
@@ -55,4 +57,37 @@ test("only https report links are rendered", () => {
   assert.equal(isHttps("javascript:alert(1)"), false);
   assert.equal(isHttps("http://example.com/x"), false);
   assert.equal(isHttps("/relative"), false);
+});
+
+const listed = [
+  { project: "demo", branches: ["main", "feature/x"] },
+  { project: "juice", branches: ["main"] },
+];
+
+test("project options come from the API once it answers, so a stale remembered project is not offered", () => {
+  assert.deepEqual(projectOptions(listed, ["gone/after-destroy"]), ["demo", "juice"]);
+  assert.deepEqual(projectOptions([], ["gone/after-destroy"]), []);
+});
+
+test("project options fall back to this browser's history while the API list is missing", () => {
+  assert.deepEqual(projectOptions(undefined, ["a", "b", "a"]), ["a", "b"]);
+  assert.deepEqual(projectOptions(undefined, undefined), []);
+});
+
+test("branch options are the project's scanned branches plus the usual ones, without repeats", () => {
+  assert.deepEqual(branchOptions(listed, "demo", ["stale"]), ["main", "feature/x", "master", "develop"]);
+  assert.deepEqual(branchOptions(listed, " demo ", []), ["main", "feature/x", "master", "develop"]);
+  assert.deepEqual(branchOptions(listed, "new/project", ["stale"]), ["main", "master", "develop"]);
+});
+
+test("branch options fall back to recent branches when the API list is missing", () => {
+  assert.deepEqual(branchOptions(undefined, "demo", ["topic", "main"]), ["topic", "main", "master", "develop"]);
+});
+
+test("a write with no body is still sent as JSON, because the BFF refuses a POST that is not (start and verify)", () => {
+  assert.deepEqual(hubHeaders({ method: "POST" }), { "content-type": "application/json" });
+  assert.deepEqual(hubHeaders({ method: "post" }), { "content-type": "application/json" });
+  assert.deepEqual(hubHeaders({ method: "POST", body: "{}" }), { "content-type": "application/json" });
+  assert.deepEqual(hubHeaders(undefined), {});
+  assert.deepEqual(hubHeaders({ method: "GET" }), {});
 });

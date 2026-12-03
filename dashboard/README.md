@@ -9,7 +9,7 @@ Next.js console for Unified Security Hub. It talks to the FastAPI routes in
 | `features/` | Screen logic and TanStack Query calls |
 | `components/ui/` | shadcn primitives |
 | `lib/api/client.ts` | The only browser client |
-| `stores/selection.ts` | Selected project and branch, plus the requester name and recent projects and branches (all kept in the browser) |
+| `stores/selection.ts` | Selected project and branch, plus the requester name and recent projects and branches (all kept in the browser; the dropdowns prefer the API's `/projects` list and use this history only when it is unavailable) |
 | `app/bff/` | Session check, then FastAPI |
 
 ```bash

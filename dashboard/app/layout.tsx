@@ -1,24 +1,33 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
 import "./globals.css";
 
-const sans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Self-hosted (see app/fonts/README.md): next/font/google fetches at build time and the image build broke when
+// Google Fonts started serving file URLs without an extension (D28).
+const sans = localFont({
+  src: [
+    { path: "./fonts/plex-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/plex-sans-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/plex-sans-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-plex",
 });
 
-const display = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["600", "700"],
+const display = localFont({
+  src: [
+    { path: "./fonts/bricolage-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/bricolage-700.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-display",
 });
 
-const mono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const mono = localFont({
+  src: [
+    { path: "./fonts/plex-mono-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/plex-mono-500.woff2", weight: "500", style: "normal" },
+  ],
   variable: "--font-plex-mono",
 });
 

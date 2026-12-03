@@ -51,6 +51,20 @@ export type FindingRecord = {
   };
 };
 
+export type ProjectBranches = {
+  project: string;
+  branches: string[];
+};
+
+export type TargetSummary = {
+  target_id: string;
+  base_url: string;
+  owner: string;
+  verified: boolean;
+  created_at?: string;
+  verified_at?: string;
+};
+
 export type TargetCreated = {
   target_id: string;
   base_url: string;
@@ -67,11 +81,18 @@ async function readError(response: Response) {
   }
 }
 
+// The BFF refuses a POST that is not JSON (lib/http.ts postFromThisSite), including one with no body such as a scan's
+// start or a target's verify, so every write is marked JSON even when it sends nothing.
+export function hubHeaders(init?: RequestInit): Record<string, string> {
+  const writes = init?.method !== undefined && init.method.toUpperCase() !== "GET";
+  return init?.body || writes ? { "content-type": "application/json" } : {};
+}
+
 export async function hub<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/bff${path}`, {
     ...init,
     headers: {
-      ...(init?.body ? { "content-type": "application/json" } : {}),
+      ...hubHeaders(init),
       ...init?.headers,
     },
   });

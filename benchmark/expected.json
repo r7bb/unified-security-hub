@@ -1,0 +1,26 @@
+{
+  "description": "B5 answer key: one entry per seeded issue in seeded_app/. The line comes from the USH-SEED marker. in_rule_scope says whether a bundled Semgrep rule or the Gitleaks defaults cover this class of issue; out-of-scope seeds keep the rate honest.",
+  "seeds": [
+    {"id": "py-sqli-concat", "file": "app.py", "cwe": "CWE-89", "issue": "SQL built by string concatenation", "in_rule_scope": true},
+    {"id": "py-sqli-fstring", "file": "app.py", "cwe": "CWE-89", "issue": "SQL built with an f-string", "in_rule_scope": true},
+    {"id": "py-cmdi-os-system", "file": "app.py", "cwe": "CWE-78", "issue": "Request data in os.system", "in_rule_scope": true},
+    {"id": "py-cmdi-shell-true", "file": "app.py", "cwe": "CWE-78", "issue": "Request data in subprocess with shell=True", "in_rule_scope": true},
+    {"id": "py-eval", "file": "app.py", "cwe": "CWE-95", "issue": "eval of request data", "in_rule_scope": true},
+    {"id": "py-unsafe-yaml", "file": "app.py", "cwe": "CWE-502", "issue": "yaml.load with the unsafe Loader", "in_rule_scope": true},
+    {"id": "py-pickle", "file": "app.py", "cwe": "CWE-502", "issue": "pickle.loads of request data", "in_rule_scope": false},
+    {"id": "py-tls-verify-off", "file": "app.py", "cwe": "CWE-295", "issue": "requests with verify=False", "in_rule_scope": true},
+    {"id": "py-path-traversal", "file": "app.py", "cwe": "CWE-22", "issue": "File path from request data", "in_rule_scope": false},
+    {"id": "py-ssrf", "file": "app.py", "cwe": "CWE-918", "issue": "Outbound request to a URL from request data", "in_rule_scope": false},
+    {"id": "py-weak-hash", "file": "app.py", "cwe": "CWE-328", "issue": "MD5 used to store a password", "in_rule_scope": false},
+    {"id": "js-sqli-concat", "file": "routes.js", "cwe": "CWE-89", "issue": "SQL built by string concatenation", "in_rule_scope": true},
+    {"id": "js-sqli-template", "file": "routes.js", "cwe": "CWE-89", "issue": "SQL built with a template literal", "in_rule_scope": true},
+    {"id": "js-cmdi-exec", "file": "routes.js", "cwe": "CWE-78", "issue": "Request data in child_process.exec", "in_rule_scope": true},
+    {"id": "js-eval", "file": "routes.js", "cwe": "CWE-95", "issue": "eval of request data", "in_rule_scope": true},
+    {"id": "js-xss", "file": "routes.js", "cwe": "CWE-79", "issue": "Request data written into HTML", "in_rule_scope": false},
+    {"id": "js-open-redirect", "file": "routes.js", "cwe": "CWE-601", "issue": "Redirect to a URL from request data", "in_rule_scope": false},
+    {"id": "java-sqli", "file": "Users.java", "cwe": "CWE-89", "issue": "SQL built by string concatenation", "in_rule_scope": true},
+    {"id": "java-cmdi", "file": "Users.java", "cwe": "CWE-78", "issue": "Request data in Runtime.exec", "in_rule_scope": false},
+    {"id": "secret-github-token", "file": "settings.py", "cwe": "CWE-798", "issue": "Hardcoded GitHub token", "in_rule_scope": true},
+    {"id": "secret-aws-key", "file": "settings.py", "cwe": "CWE-798", "issue": "Hardcoded AWS access key ID", "in_rule_scope": true}
+  ]
+}
